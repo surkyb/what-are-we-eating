@@ -159,6 +159,85 @@ También puedes usar **Swagger** (`http://localhost:5228/swagger`): `POST /auth/
 
 La autorización se decide en `DocumentoService` (servidor), no solo en el endpoint (RD-06). Un archivo ausente o vacío da un 400 controlado (RD-07).
 
+## Notificaciones
+
+Todas las operaciones exigen sesión (`Authorization: Bearer <token>`); sin ella responden 401. Cada notificación se entrega por **dos canales**: dentro del sistema (`GET /notificaciones`) y por **correo**, que solo se **encola** en `CorreosEnCola` (nunca se envía dentro de la operación que la origina, así que la operación termina bien aunque el servidor de correo esté caído). Los criterios comprobables están en [docs/criterios-notificaciones-reportes.md](docs/criterios-notificaciones-reportes.md).
+
+| Operación | Requisito | Detalle |
+| :--- | :--- | :--- |
+| `GET /notificaciones[?soloNoLeidas=true]` | RF-NOT-04 | Solo las propias, con `leida`. |
+| `POST /notificaciones/{id}/leer` | RF-NOT-05 | 200 si es propia; **403** si es de otro usuario; 404 si no existe. |
+| `GET` / `PUT /notificaciones/preferencias` | RF-NOT-07 | `{"correoActivo": false}` apaga el correo; la notificación interna se mantiene. Activo por defecto. |
+| `GET /admin/correos[?estado=Pendiente\|Enviado\|Fallido]` | RF-NOT-11 | Solo Administrador (Estándar: 403). Estado, intentos, fechas y último error de cada correo. |
+
+### Eventos que generan notificaciones
+
+| Evento | Quién la recibe | Requisito |
+| :--- | :--- | :--- |
+| Un usuario crea una solicitud de permiso | Cada Administrador **activo** (no el solicitante ni ningún Estándar) | RF-NOT-01 |
+| Un Administrador aprueba o rechaza la solicitud | El solicitante, con el resultado y, si fue rechazada, el motivo | RF-NOT-02 |
+| **Evento del negocio:** una receta pasa a `EnRevision` | Cada Administrador activo | RF-NOT-03 |
+| **Evento del negocio:** una receta pasa a `Publicada` o `Rechazada` | Su autor (con el motivo si fue rechazada) | RF-NOT-03 |
+
+Cómo provocarlos (con el contenedor levantado y las funciones `cola`, `login`, `A` y `J` de la sección «Prueba rápida de los seis frentes»; `TA` es un Estándar activado y `TAD` el Administrador):
+
+```bash
+TA=$(login ana@example.com Clave12345); TAD=$(login admin@whatareweeating.test Admin12345)
+# RF-NOT-01: Ana crea una solicitud -> el Administrador la ve; Ana no
+curl -s $A/permisos/solicitudes -H "$J" -H "Authorization: Bearer $TA" -d '{"permiso":"directorio.consultar"}'   # copie el "id" como <ID>
+curl -s $A/notificaciones -H "Authorization: Bearer $TAD"        # tipo SolicitudPermisoCreada, leida=false
+curl -s $A/notificaciones -H "Authorization: Bearer $TA"         # []
+# RF-NOT-02: resolver notifica a Ana (aprobada, o rechazada con el motivo)
+curl -s -X POST $A/permisos/solicitudes/<ID>/rechazar -H "$J" -H "Authorization: Bearer $TAD" -d '{"motivo":"no procede"}'
+curl -s $A/notificaciones -H "Authorization: Bearer $TA"         # SolicitudPermisoRechazada: "...Motivo: no procede"
+# RF-NOT-03 (negocio): enviar una receta a revisión notifica al Administrador (receta <R>: ver la sección 6 de la prueba rápida)
+curl -s -X POST $A/recetas/<R>/enviar-a-revision -H "Authorization: Bearer $TA"
+curl -s $A/notificaciones?soloNoLeidas=true -H "Authorization: Bearer $TAD"        # RecetaEnRevision
+curl -s -X POST $A/recetas/<R>/publicar -H "Authorization: Bearer $TAD"
+curl -s $A/notificaciones -H "Authorization: Bearer $TA"         # RecetaPublicada (o RecetaRechazada con el motivo)
+# RF-NOT-05: marcar una notificación; la de otro usuario da 403
+curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/notificaciones/<ID-NOTIF-DEL-ADMIN>/leer -H "Authorization: Bearer $TA"    # 403
+curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/notificaciones/<ID-NOTIF-DEL-ADMIN>/leer -H "Authorization: Bearer $TAD"   # 200
+# RF-NOT-07: sin correo, la notificación interna aparece y no se encola ningún correo para Ana
+curl -s -X PUT $A/notificaciones/preferencias -H "$J" -H "Authorization: Bearer $TA" -d '{"correoActivo":false}'
+# ...resuelva otra solicitud de Ana y compare: cola ana@example.com no trae ningún correo nuevo
+```
+
+### Cola de correos y procesador
+
+- **Estados:** `Pendiente`, `Enviado`, `Fallido`. Cada correo guarda `Intentos`, `FechaCreacion`, `FechaUltimoIntento`, `FechaEnvio` y `UltimoError` (sin la contraseña SMTP).
+- **Máximo de intentos: 3** (`CorreoEnCola.MaxIntentos`). Un envío que falla suma un intento y deja el motivo; al tercer fallo el correo queda `Fallido` y ya no se reintenta ni se borra.
+- **Ejecutar el procesador** (proceso independiente, procesa los `Pendiente` y termina). Con `SMTP_*` completos en `.env`:
+  ```bash
+  docker compose --profile correo run --rm --entrypoint dotnet mailworker WhatAreWeEating.MailWorker.dll
+  ```
+  (o `docker compose --profile correo up --build`, que lo repite cada 15 segundos). Con el servidor de ejemplo `smtp.example.com` del `.env.example` el envío falla, que es justo lo que hace falta para la siguiente prueba.
+- **Provocar un fallo de envío:** deje `SMTP_HOST` apuntando a un servidor que no responde (el del ejemplo, o `SMTP_HOST=127.0.0.1` con `SMTP_PORT=2525` y nada escuchando), genere un correo (cualquiera de los eventos de arriba) y ejecute el procesador tres veces:
+  ```bash
+  curl -s "$A/admin/correos?estado=Pendiente" -H "Authorization: Bearer $TAD"   # Intentos 1, UltimoError con el motivo
+  # ...ejecute el procesador dos veces más
+  curl -s "$A/admin/correos?estado=Fallido"   -H "Authorization: Bearer $TAD"   # Intentos 3, Estado Fallido
+  curl -s -o /dev/null -w "%{http_code}\n" $A/admin/correos -H "Authorization: Bearer $TA"   # 403 para un Estándar
+  ```
+- **Sin duplicados (RF-NOT-12):** con un SMTP que responde, ejecutar el procesador dos veces seguidas envía cada correo una sola vez; la segunda corrida reporta `Enviados=0` y `FechaEnvio` no cambia.
+- **Credenciales (RF-NOT-13):** solo `Smtp__*` por variables de entorno (`.env` no se versiona); no están en el código ni en el historial.
+
+## Reportes
+
+Ambos usan agregación real en la consulta (`GROUP BY` en SQL Server, no un listado resumido a mano) y respetan el rol: **un Estándar solo agrega sus propios datos; el Administrador, los de todos**. Aceptan `desde` y `hasta` (`yyyy-MM-dd`, ambas inclusivas y opcionales); una fecha inválida o `desde` posterior a `hasta` da 400.
+
+| Reporte | Pregunta que responde | Qué devuelve |
+| :--- | :--- | :--- |
+| `GET /reportes/solicitudes-permiso` (Core) | ¿Cuántas solicitudes de permiso hay por mes y estado? | Una fila por (año, mes, estado) con `cantidad`, y `total`. |
+| `GET /reportes/recetas-por-categoria` (negocio) | **¿Qué categorías producen recetas que el Administrador aprueba y cuáles se rechazan?** | Una fila por categoría: `total`, `publicadas`, `rechazadas`, `enRevision` y `tasaAprobacion` = publicadas / (publicadas + rechazadas) (`null` si aún no hubo decisiones). Filtra por la fecha de creación de la receta. |
+
+```bash
+curl -s "$A/reportes/solicitudes-permiso"                                   -H "Authorization: Bearer $TAD"
+curl -s "$A/reportes/solicitudes-permiso?desde=2026-10-01&hasta=2026-10-31" -H "Authorization: Bearer $TAD"   # otro rango, otro resultado
+curl -s "$A/reportes/recetas-por-categoria?desde=2026-11-01&hasta=2026-11-30" -H "Authorization: Bearer $TAD"
+curl -s "$A/reportes/recetas-por-categoria"                                 -H "Authorization: Bearer $TA"    # Estándar: solo sus recetas
+```
+
 ## API externa
 
 - **API:** [OpenWeatherMap, *Current weather data*](https://openweathermap.org/current) (`https://api.openweathermap.org/data/2.5/weather`). Exige una clave; la gratuita sirve (se activa unos minutos después de crearla).
@@ -674,7 +753,7 @@ $env:Smtp__Password = "no-importa"; $env:Smtp__From = "no-reply@example.com"; $e
 # terminaron bien y sus correos están encolados como Pendiente
 Sql "SELECT COUNT(*) AS Pendientes FROM CorreosEnCola WHERE Estado='Pendiente'"
 # Con el SMTP caído el worker no puede enviar: el correo sigue Pendiente, suma un intento y guarda el motivo
-# (sin contraseña ni traza). Los reintentos y el estado Fallido llegan en la semana 11
+# (sin contraseña ni traza). Tras 3 intentos fallidos queda Fallido (ver la sección «Notificaciones»)
 dotnet run --project src/WhatAreWeEating.MailWorker
 Sql "SELECT TOP 3 Destinatario, Estado, Intentos, LEFT(UltimoError,70) FROM CorreosEnCola WHERE Estado='Pendiente'"
 ```

@@ -10,11 +10,13 @@ public class PermisoService : IPermisoService
 {
     private readonly AppDbContext _context;
     private readonly TimeProvider _reloj;
+    private readonly INotificacionService? _notificaciones;
 
-    public PermisoService(AppDbContext context, TimeProvider reloj)
+    public PermisoService(AppDbContext context, TimeProvider reloj, INotificacionService? notificaciones = null)
     {
         _context = context;
         _reloj = reloj;
+        _notificaciones = notificaciones;
     }
 
     public async Task<PermisoResultado> CrearAsync(Guid solicitanteId, string? permiso, CancellationToken cancellationToken = default)
@@ -38,6 +40,20 @@ public class PermisoService : IPermisoService
 
         var solicitud = SolicitudPermiso.Crear(solicitanteId, nombre!, _reloj.GetUtcNow().UtcDateTime);
         _context.SolicitudesPermiso.Add(solicitud);
+
+        // RF-NOT-01: avisa a los Administradores activos (no al solicitante). Se persiste junto con la solicitud
+        if (_notificaciones is not null)
+        {
+            var nombreSolicitante = await _context.Usuarios.AsNoTracking()
+                .Where(u => u.Id == solicitanteId).Select(u => u.Nombre).FirstOrDefaultAsync(cancellationToken) ?? "Un usuario";
+            await _notificaciones.NotificarAAdministradoresAsync(
+                TiposNotificacion.SolicitudPermisoCreada,
+                "Nueva solicitud de permiso",
+                $"{nombreSolicitante} solicitó el permiso '{nombre}'. Está pendiente de resolución.",
+                excluirUsuarioId: solicitanteId,
+                cancellationToken: cancellationToken);
+        }
+
         await _context.SaveChangesAsync(cancellationToken);
 
         return new PermisoResultado(ResultadoPermiso.Ok, Solicitud: ADto(solicitud));
@@ -87,6 +103,17 @@ public class PermisoService : IPermisoService
             FechaConcesion = ahora
         });
 
+        // RF-NOT-02: el solicitante recibe el resultado (solo si la resolución llega a guardarse)
+        if (_notificaciones is not null)
+        {
+            await _notificaciones.NotificarAsync(
+                solicitud.SolicitanteId,
+                TiposNotificacion.SolicitudPermisoAprobada,
+                "Solicitud de permiso aprobada",
+                $"Tu solicitud del permiso '{solicitud.Permiso}' fue aprobada.",
+                cancellationToken);
+        }
+
         return await GuardarAsync(solicitud, cancellationToken);
     }
 
@@ -102,6 +129,17 @@ public class PermisoService : IPermisoService
         if (rechazada != ResultadoTransicion.Ok)
         {
             return Rechazo(rechazada);
+        }
+
+        // RF-NOT-02: el solicitante recibe el resultado y el motivo
+        if (_notificaciones is not null)
+        {
+            await _notificaciones.NotificarAsync(
+                solicitud.SolicitanteId,
+                TiposNotificacion.SolicitudPermisoRechazada,
+                "Solicitud de permiso rechazada",
+                $"Tu solicitud del permiso '{solicitud.Permiso}' fue rechazada. Motivo: {solicitud.MotivoRechazo}",
+                cancellationToken);
         }
 
         return await GuardarAsync(solicitud, cancellationToken);

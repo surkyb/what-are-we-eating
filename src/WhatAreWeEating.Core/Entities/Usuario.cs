@@ -14,4 +14,7 @@ public class Usuario
     public DateTime? FechaActivacion { get; set; }
     public int IntentosFallidos { get; set; } = 0;
     public DateTime? BloqueadoHasta { get; set; }
+
+    /// <summary>RF-NOT-07: canal de correo de las notificaciones. Activo por defecto; el interno no se puede apagar.</summary>
+    public bool CorreoNotificacionesActivo { get; set; } = true;
 }

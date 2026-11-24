@@ -47,6 +47,11 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IPermisoService, PermisoService>();
 
+        // Notificaciones (canal interno + correo en cola), consulta de la cola y reportes
+        services.AddScoped<INotificacionService, NotificacionService>();
+        services.AddScoped<ICorreoAdminService, CorreoAdminService>();
+        services.AddScoped<IReporteService, ReporteService>();
+
         // Módulo de negocio de recetas (usa Gestión de permisos para la operación que requiere permiso)
         services.AddScoped<IRecetaService, RecetaService>();
 

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using WhatAreWeEating.Core.Entities;
 using WhatAreWeEating.Core.Enums;
 using WhatAreWeEating.Core.Interfaces;
 using WhatAreWeEating.Infrastructure;
@@ -69,10 +70,19 @@ public sealed class CorreoProcessor
                 var mensaje = Sanitizar(ex);
                 correo.Intentos++;
                 correo.UltimoError = mensaje;
+                correo.FechaUltimoIntento = DateTime.UtcNow;
+
+                // RF-NOT-10: al agotar los intentos el correo queda Fallido y deja de reintentarse (sin borrarse)
+                var agotado = correo.Intentos >= CorreoEnCola.MaxIntentos;
+                if (agotado)
+                {
+                    correo.Estado = EstadoCorreo.Fallido;
+                }
+
                 await context.SaveChangesAsync(cancellationToken);
 
                 fallidos++;
-                Console.WriteLine($"[{id}] Falló el envío (intento {correo.Intentos}): {mensaje}");
+                Console.WriteLine($"[{id}] Falló el envío (intento {correo.Intentos}/{CorreoEnCola.MaxIntentos}){(agotado ? ": queda Fallido" : string.Empty)}: {mensaje}");
                 continue;
             }
 
@@ -82,6 +92,7 @@ public sealed class CorreoProcessor
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(c => c.Estado, EstadoCorreo.Enviado)
                     .SetProperty(c => c.FechaEnvio, DateTime.UtcNow)
+                    .SetProperty(c => c.FechaUltimoIntento, DateTime.UtcNow)
                     .SetProperty(c => c.UltimoError, (string?)null),
                     cancellationToken);
 

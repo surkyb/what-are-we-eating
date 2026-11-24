@@ -46,5 +46,9 @@ public class UsuarioConfiguration : IEntityTypeConfiguration<Usuario>
 
         builder.Property(u => u.BloqueadoHasta)
             .IsRequired(false);
+
+        builder.Property(u => u.CorreoNotificacionesActivo)
+            .IsRequired()
+            .HasDefaultValue(true);
     }
 }

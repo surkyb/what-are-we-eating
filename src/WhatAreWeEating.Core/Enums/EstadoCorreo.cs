@@ -3,5 +3,6 @@ namespace WhatAreWeEating.Core.Enums;
 public enum EstadoCorreo
 {
     Pendiente,
-    Enviado
+    Enviado,
+    Fallido
 }

@@ -107,6 +107,8 @@ app.MapAdminEndpoints();
 app.MapPermisosEndpoints();
 app.MapRecetasEndpoints();
 app.MapDocumentosEndpoints();
+app.MapNotificacionesEndpoints();
+app.MapReportesEndpoints();
 
 // Endpoint de prueba / estado de la API
 app.MapGet("/", () => Results.Ok(new { status = "Healthy", service = "WhatAreWeEating API" }))

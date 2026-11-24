@@ -18,6 +18,7 @@ public class AppDbContext : DbContext
     public DbSet<SolicitudPermiso> SolicitudesPermiso => Set<SolicitudPermiso>();
     public DbSet<PermisoConcedido> PermisosConcedidos => Set<PermisoConcedido>();
 
+    public DbSet<Notificacion> Notificaciones => Set<Notificacion>();
     public DbSet<Documento> Documentos => Set<Documento>();
 
     // Recetas

@@ -58,6 +58,19 @@ public static class PoliciesCatalogo
         public const string ListarDocumentos = "documentos.listar";
         public const string DescargarDocumento = "documentos.descargar";
         public const string EliminarDocumento = "documentos.eliminar";
+
+        // Notificaciones (Core): cada usuario con sesión gestiona solo las suyas; el servicio lo decide (RD-06)
+        public const string ListarNotificaciones = "notificaciones.listar";
+        public const string MarcarNotificacionLeida = "notificaciones.marcar-leida";
+        public const string ConsultarPreferenciasNotificacion = "notificaciones.preferencias.consultar";
+        public const string ActualizarPreferenciasNotificacion = "notificaciones.preferencias.actualizar";
+
+        // Cola de correos: solo Administrador
+        public const string ListarCorreosCola = "admin.correos.listar";
+
+        // Reportes: ambos roles, pero el servicio limita al Estándar a sus propios datos (RF-REP-04)
+        public const string ReporteSolicitudesPermiso = "reportes.solicitudes-permiso";
+        public const string ReporteRecetasPorCategoria = "reportes.recetas-por-categoria";
     }
 
     private static readonly RolUsuario[] SoloAdministrador = [RolUsuario.Administrador];
@@ -110,6 +123,16 @@ public static class PoliciesCatalogo
         [Operaciones.ListarDocumentos] = Ambos,
         [Operaciones.DescargarDocumento] = Ambos,
         [Operaciones.EliminarDocumento] = Ambos,
+
+        [Operaciones.ListarNotificaciones] = null,
+        [Operaciones.MarcarNotificacionLeida] = null,
+        [Operaciones.ConsultarPreferenciasNotificacion] = null,
+        [Operaciones.ActualizarPreferenciasNotificacion] = null,
+
+        [Operaciones.ListarCorreosCola] = SoloAdministrador,
+
+        [Operaciones.ReporteSolicitudesPermiso] = Ambos,
+        [Operaciones.ReporteRecetasPorCategoria] = Ambos,
     };
 
     public static void Registrar(AuthorizationOptions options)

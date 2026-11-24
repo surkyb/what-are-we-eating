@@ -39,6 +39,17 @@ public record SolicitudPermisoResponse(
 
 public record DirectorioEntradaResponse(string Nombre, string Rol);
 
+public record PreferenciasNotificacionRequest(bool? CorreoActivo);
+
+public record PreferenciasNotificacionResponse(bool CorreoActivo);
+
+public record NotificacionResponse(
+    Guid Id, string Tipo, string Titulo, string Mensaje, bool Leida, DateTime FechaCreacion, DateTime? FechaLectura);
+
+public record CorreoColaResponse(
+    Guid Id, string Destinatario, string Asunto, string Estado, int Intentos,
+    DateTime FechaCreacion, DateTime? FechaUltimoIntento, DateTime? FechaEnvio, string? UltimoError);
+
 // Documentos
 public record DocumentoResponse(Guid Id, string Nombre, string Tipo, long TamanoBytes, DateTime FechaSubida, Guid PropietarioId);
 

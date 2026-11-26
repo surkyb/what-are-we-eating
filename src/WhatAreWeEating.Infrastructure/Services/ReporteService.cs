@@ -28,7 +28,7 @@ public class ReporteService : IReporteService
             consulta = consulta.Where(s => s.FechaCreacion >= inicio);
         }
 
-        if (hasta is not null)
+        if (hasta is not null && hasta < DateOnly.MaxValue)  // el último día posible no tiene "día siguiente": no hay nada que recortar
         {
             var finExclusivo = hasta.Value.AddDays(1).ToDateTime(TimeOnly.MinValue);
             consulta = consulta.Where(s => s.FechaCreacion < finExclusivo);

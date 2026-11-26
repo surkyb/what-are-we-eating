@@ -259,7 +259,7 @@ public class RecetaService : IRecetaService
             consulta = consulta.Where(r => r.FechaCreacion >= inicio);
         }
 
-        if (hasta is not null)
+        if (hasta is not null && hasta < DateOnly.MaxValue)  // el último día posible no tiene "día siguiente": no hay nada que recortar
         {
             var finExclusivo = hasta.Value.AddDays(1).ToDateTime(TimeOnly.MinValue);
             consulta = consulta.Where(r => r.FechaCreacion < finExclusivo);

@@ -101,6 +101,34 @@ public class ReportesTests
         Assert.Equal(1, reporte.Total);
     }
 
+    // RF-REP-05, RD-07: la última fecha posible es válida y no provoca un error
+    [Fact]
+    public async Task SolicitudesPermiso_HastaLaUltimaFechaPosible_CuentaTodo()
+    {
+        // Preparar
+        var servicio = new ReporteService(ContextoConSolicitudes());
+
+        // Actuar
+        var reporte = await servicio.SolicitudesPermisoAsync(Admin, RolUsuario.Administrador, null, DateOnly.MaxValue);
+
+        // Verificar
+        Assert.Equal(6, reporte.Total);
+    }
+
+    // RF-REP-05, RD-07
+    [Fact]
+    public async Task RecetasPorCategoria_HastaLaUltimaFechaPosible_CuentaTodo()
+    {
+        // Preparar
+        var (servicio, _, _) = ContextoConRecetas();
+
+        // Actuar
+        var reporte = await servicio.ReporteAprobacionPorCategoriaAsync(Admin, RolUsuario.Administrador, null, DateOnly.MaxValue);
+
+        // Verificar
+        Assert.Equal(6, reporte.Total);
+    }
+
     private static (RecetaService Servicio, Guid CategoriaSopas, Guid CategoriaPostres) ContextoConRecetas()
     {
         var c = NuevoContexto();

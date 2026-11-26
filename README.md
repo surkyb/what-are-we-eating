@@ -251,10 +251,12 @@ encolados                                                        # el mismo núm
   docker compose --profile correo run --rm --entrypoint dotnet mailworker WhatAreWeEating.MailWorker.dll
   ```
   (o `docker compose --profile correo up --build`, que lo repite cada 15 segundos). Con el servidor de ejemplo `smtp.example.com` del `.env.example` el envío falla, que es justo lo que hace falta para la siguiente prueba.
-- **Provocar un fallo de envío:** deje `SMTP_HOST` apuntando a un servidor que no responde (el del ejemplo, o `SMTP_HOST=127.0.0.1` con `SMTP_PORT=2525` y nada escuchando), genere un correo (cualquiera de los eventos de arriba) y ejecute el procesador tres veces:
+- **Provocar un fallo de envío:** deje `SMTP_HOST` apuntando a un servidor que no responde (el del ejemplo, o `SMTP_HOST=127.0.0.1` con `SMTP_PORT=2525` y nada escuchando), genere un correo (cualquiera de los eventos de arriba) y ejecute el procesador tres veces (sin el bucle de `--profile correo up` corriendo, que reintentaría solo):
   ```bash
+  P="docker compose --profile correo run --rm --entrypoint dotnet mailworker WhatAreWeEating.MailWorker.dll"
+  $P                                                                            # 1.ª ejecución
   curl -s "$A/admin/correos?estado=Pendiente" -H "Authorization: Bearer $TAD"   # Intentos 1, UltimoError con el motivo
-  # ...ejecute el procesador dos veces más
+  $P; $P                                                                        # 2.ª y 3.ª
   curl -s "$A/admin/correos?estado=Fallido"   -H "Authorization: Bearer $TAD"   # Intentos 3, Estado Fallido
   curl -s -o /dev/null -w "%{http_code}\n" $A/admin/correos -H "Authorization: Bearer $TN"   # 403 para un Estándar
   ```
@@ -273,14 +275,19 @@ Ambos usan agregación real en la consulta (`GROUP BY` en SQL Server, no un list
 | `GET /reportes/solicitudes-permiso` (Core) | ¿Cuántas solicitudes de permiso hay por mes y estado? | Una fila por (año, mes, estado) con `cantidad`, y `total`. |
 | `GET /reportes/recetas-por-categoria` (negocio) | **¿Qué categorías producen recetas que el Administrador aprueba y cuáles se rechazan?** | Una fila por categoría: `total`, `publicadas`, `rechazadas`, `enRevision` y `tasaAprobacion` = publicadas / (publicadas + rechazadas) (`null` si aún no hubo decisiones). `publicadas` incluye las `Archivada` (fueron aprobadas antes de archivarse). Se calcula sobre el estado actual: una rechazada que su autor retoma a `Borrador` deja de contar como rechazada. Filtra por la fecha de creación de la receta. |
 
-Con los datos del bloque de «Notificaciones» (todos creados hoy), un rango que incluya la fecha de hoy los cuenta y uno anterior devuelve `total` 0; ajuste las fechas al día en que lo pruebe.
+Siga primero el bloque de «Notificaciones»: crea los datos con la fecha de hoy. Cada reporte se consulta con dos rangos sobre esos mismos datos: el de hoy los cuenta y uno anterior devuelve `total` 0. Las fechas de los registros se guardan en **UTC**, por eso `HOY` se calcula con `date -u`.
 
 ```bash
-curl -s "$A/reportes/solicitudes-permiso"                                   -H "Authorization: Bearer $TAD"
-curl -s "$A/reportes/solicitudes-permiso?desde=2026-10-01&hasta=2026-10-31" -H "Authorization: Bearer $TAD"   # otro rango, otro resultado
-curl -s "$A/reportes/recetas-por-categoria?desde=2026-11-01&hasta=2026-11-30" -H "Authorization: Bearer $TAD"
-curl -s "$A/reportes/recetas-por-categoria"                                 -H "Authorization: Bearer $TN"    # Estándar: solo sus recetas
-curl -s "$A/reportes/solicitudes-permiso"                                   -H "Authorization: Bearer $TN"    # Estándar: solo sus solicitudes
+HOY=$(date -u +%F)
+# Core: con rango de hoy y con un rango anterior
+curl -s "$A/reportes/solicitudes-permiso?desde=$HOY&hasta=$HOY"             -H "Authorization: Bearer $TAD"; echo
+curl -s "$A/reportes/solicitudes-permiso?desde=2026-01-01&hasta=2026-01-31" -H "Authorization: Bearer $TAD"; echo
+# Negocio: los mismos dos rangos
+curl -s "$A/reportes/recetas-por-categoria?desde=$HOY&hasta=$HOY"             -H "Authorization: Bearer $TAD"; echo
+curl -s "$A/reportes/recetas-por-categoria?desde=2026-01-01&hasta=2026-01-31" -H "Authorization: Bearer $TAD"; echo
+# Estándar: solo sus datos (compare los totales con los del Administrador)
+curl -s "$A/reportes/solicitudes-permiso"   -H "Authorization: Bearer $TN"; echo
+curl -s "$A/reportes/recetas-por-categoria" -H "Authorization: Bearer $TN"; echo
 ```
 
 ## API externa

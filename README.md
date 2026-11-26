@@ -179,28 +179,67 @@ Todas las operaciones exigen sesión (`Authorization: Bearer <token>`); sin ella
 | **Evento del negocio:** una receta pasa a `EnRevision` | Cada Administrador activo | RF-NOT-03 |
 | **Evento del negocio:** una receta pasa a `Publicada` o `Rechazada` | Su autor (con el motivo si fue rechazada) | RF-NOT-03 |
 
-Cómo provocarlos (con el contenedor levantado y las funciones `cola`, `login`, `A` y `J` de la sección «Prueba rápida de los seis frentes»; `TA` es un Estándar activado y `TAD` el Administrador):
+Cómo provocarlos, con el contenedor levantado. El bloque no depende de la prueba rápida (usa un usuario propio, `nora@example.com`); solo necesita sus funciones `cola`, `login`, `A` y `J`. Se ejecuta de arriba hacia abajo, en la misma terminal.
+
+**Preparación** (registre y active a Nora):
 
 ```bash
-TA=$(login ana@example.com Clave12345); TAD=$(login admin@whatareweeating.test Admin12345)
-# RF-NOT-01: Ana crea una solicitud -> el Administrador la ve; Ana no
-curl -s $A/permisos/solicitudes -H "$J" -H "Authorization: Bearer $TA" -d '{"permiso":"directorio.consultar"}'   # copie el "id" como <ID>
-curl -s $A/notificaciones -H "Authorization: Bearer $TAD"        # tipo SolicitudPermisoCreada, leida=false
-curl -s $A/notificaciones -H "Authorization: Bearer $TA"         # []
-# RF-NOT-02: resolver notifica a Ana (aprobada, o rechazada con el motivo)
-curl -s -X POST $A/permisos/solicitudes/<ID>/rechazar -H "$J" -H "Authorization: Bearer $TAD" -d '{"motivo":"no procede"}'
-curl -s $A/notificaciones -H "Authorization: Bearer $TA"         # SolicitudPermisoRechazada: "...Motivo: no procede"
-# RF-NOT-03 (negocio): enviar una receta a revisión notifica al Administrador (receta <R>: ver la sección 6 de la prueba rápida)
-curl -s -X POST $A/recetas/<R>/enviar-a-revision -H "Authorization: Bearer $TA"
-curl -s $A/notificaciones?soloNoLeidas=true -H "Authorization: Bearer $TAD"        # RecetaEnRevision
-curl -s -X POST $A/recetas/<R>/publicar -H "Authorization: Bearer $TAD"
-curl -s $A/notificaciones -H "Authorization: Bearer $TA"         # RecetaPublicada (o RecetaRechazada con el motivo)
-# RF-NOT-05: marcar una notificación; la de otro usuario da 403
-curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/notificaciones/<ID-NOTIF-DEL-ADMIN>/leer -H "Authorization: Bearer $TA"    # 403
-curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/notificaciones/<ID-NOTIF-DEL-ADMIN>/leer -H "Authorization: Bearer $TAD"   # 200
-# RF-NOT-07: sin correo, la notificación interna aparece y no se encola ningún correo para Ana
-curl -s -X PUT $A/notificaciones/preferencias -H "$J" -H "Authorization: Bearer $TA" -d '{"correoActivo":false}'
-# ...resuelva otra solicitud de Ana y compare: cola ana@example.com no trae ningún correo nuevo
+curl -s $A/auth/registro -H "$J" -d '{"nombre":"Nora","correo":"nora@example.com","password":"Clave12345"}'
+cola nora@example.com                      # copie el token del enlace como <TOKEN>
+curl -s "$A/auth/activar?token=<TOKEN>"
+```
+
+```bash
+TN=$(login nora@example.com Clave12345); TAD=$(login admin@whatareweeating.test Admin12345)
+id() { sed 's/^[^{]*{"id":"\([^"]*\)".*/\1/'; }          # primer "id" de la respuesta
+encolados() { docker compose exec -T db sqlcmd -C -S localhost -d WhatAreWeEating -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM CorreosEnCola WHERE Destinatario='nora@example.com'"; }
+```
+
+**RF-NOT-01 y 02, solicitudes de permiso:**
+
+```bash
+S=$(curl -s $A/permisos/solicitudes -H "$J" -H "Authorization: Bearer $TN" -d '{"permiso":"directorio.consultar"}' | id)
+curl -s $A/notificaciones -H "Authorization: Bearer $TAD"        # SolicitudPermisoCreada, "leida":false
+curl -s $A/notificaciones -H "Authorization: Bearer $TN"; echo   # []: quien solicita no la recibe
+curl -s -X POST $A/permisos/solicitudes/$S/rechazar -H "$J" -H "Authorization: Bearer $TAD" -d '{"motivo":"no procede"}'
+curl -s $A/notificaciones -H "Authorization: Bearer $TN"         # SolicitudPermisoRechazada, "...Motivo: no procede"
+encolados                                                        # además de la interna, hay correo en cola (RF-NOT-06)
+```
+
+Para ver el resultado «aprobada», cree otra solicitud igual y use `POST /permisos/solicitudes/<ID>/aprobar`.
+
+**RF-NOT-04 y 05, leídas y notificaciones ajenas:**
+
+```bash
+N=$(curl -s $A/notificaciones -H "Authorization: Bearer $TAD" | id)     # la más reciente del Administrador
+curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/notificaciones/$N/leer -H "Authorization: Bearer $TN"    # 403: es de otro usuario
+curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/notificaciones/$N/leer -H "Authorization: Bearer $TAD"   # 200
+curl -s "$A/notificaciones?soloNoLeidas=true" -H "Authorization: Bearer $TAD"; echo                          # ya no aparece
+```
+
+**RF-NOT-03, evento del negocio (recetas):**
+
+```bash
+CAT=$(curl -s $A/categorias -H "$J" -H "Authorization: Bearer $TAD" -d '{"nombre":"Guisos"}' | id)
+ING=$(curl -s $A/ingredientes -H "$J" -H "Authorization: Bearer $TAD" -d '{"nombre":"Res","unidadBase":"g"}' | id)
+receta() { curl -s $A/recetas -H "$J" -H "Authorization: Bearer $TN" -d "{\"nombre\":\"$1\",\"instrucciones\":\"Hervir\",\"categoriaId\":\"$CAT\",\"ingredientes\":[{\"ingredienteId\":\"$ING\",\"cantidad\":200,\"unidad\":\"g\"}]}" | id; }
+R=$(receta "Guiso de res")
+curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/recetas/$R/enviar-a-revision -H "Authorization: Bearer $TN"   # 200
+curl -s "$A/notificaciones?soloNoLeidas=true" -H "Authorization: Bearer $TAD"                                     # RecetaEnRevision
+curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/recetas/$R/publicar -H "Authorization: Bearer $TAD"          # 200
+curl -s $A/notificaciones -H "Authorization: Bearer $TN"                                                          # RecetaPublicada
+```
+
+**RF-NOT-07, correo desactivado:** la notificación interna aparece y el número de correos de Nora no cambia.
+
+```bash
+curl -s -X PUT $A/notificaciones/preferencias -H "$J" -H "Authorization: Bearer $TN" -d '{"correoActivo":false}'; echo
+encolados                                                        # anote el número
+R2=$(receta "Guiso sin sal")
+curl -s -o /dev/null -X POST $A/recetas/$R2/enviar-a-revision -H "Authorization: Bearer $TN"
+curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/recetas/$R2/rechazar -H "$J" -H "Authorization: Bearer $TAD" -d '{"motivo":"falta sal"}'   # 200
+curl -s $A/notificaciones -H "Authorization: Bearer $TN"         # RecetaRechazada, "...Motivo: falta sal"
+encolados                                                        # el mismo número: no se encoló correo
 ```
 
 ### Cola de correos y procesador
@@ -217,9 +256,12 @@ curl -s -X PUT $A/notificaciones/preferencias -H "$J" -H "Authorization: Bearer 
   curl -s "$A/admin/correos?estado=Pendiente" -H "Authorization: Bearer $TAD"   # Intentos 1, UltimoError con el motivo
   # ...ejecute el procesador dos veces más
   curl -s "$A/admin/correos?estado=Fallido"   -H "Authorization: Bearer $TAD"   # Intentos 3, Estado Fallido
-  curl -s -o /dev/null -w "%{http_code}\n" $A/admin/correos -H "Authorization: Bearer $TA"   # 403 para un Estándar
+  curl -s -o /dev/null -w "%{http_code}\n" $A/admin/correos -H "Authorization: Bearer $TN"   # 403 para un Estándar
   ```
-- **Sin duplicados (RF-NOT-12):** con un SMTP que responde, ejecutar el procesador dos veces seguidas envía cada correo una sola vez; la segunda corrida reporta `Enviados=0` y `FechaEnvio` no cambia.
+- **Sin duplicados (RF-NOT-12):** con un SMTP que responde, ejecutar el procesador dos veces seguidas envía cada correo una sola vez; la segunda corrida reporta `Enviados=0` y `FechaEnvio` no cambia. Para probarlo sin una cuenta real (Docker Desktop): abra el [Servidor SMTP de prueba local](#servidor-smtp-de-prueba-local) cambiando en su primera línea `[Net.IPAddress]::Loopback` por `[Net.IPAddress]::Any` (así lo alcanza el contenedor), genere una notificación con el correo activo y ejecute dos veces:
+  ```bash
+  docker compose --profile correo run --rm -e Smtp__Host=host.docker.internal -e Smtp__Port=2525 -e Smtp__EnableSsl=false --entrypoint dotnet mailworker WhatAreWeEating.MailWorker.dll
+  ```
 - **Credenciales (RF-NOT-13):** solo `Smtp__*` por variables de entorno (`.env` no se versiona); no están en el código ni en el historial.
 
 ## Reportes
@@ -231,11 +273,14 @@ Ambos usan agregación real en la consulta (`GROUP BY` en SQL Server, no un list
 | `GET /reportes/solicitudes-permiso` (Core) | ¿Cuántas solicitudes de permiso hay por mes y estado? | Una fila por (año, mes, estado) con `cantidad`, y `total`. |
 | `GET /reportes/recetas-por-categoria` (negocio) | **¿Qué categorías producen recetas que el Administrador aprueba y cuáles se rechazan?** | Una fila por categoría: `total`, `publicadas`, `rechazadas`, `enRevision` y `tasaAprobacion` = publicadas / (publicadas + rechazadas) (`null` si aún no hubo decisiones). Filtra por la fecha de creación de la receta. |
 
+Con los datos del bloque de «Notificaciones» (todos creados hoy), un rango que incluya la fecha de hoy los cuenta y uno anterior devuelve `total` 0; ajuste las fechas al día en que lo pruebe.
+
 ```bash
 curl -s "$A/reportes/solicitudes-permiso"                                   -H "Authorization: Bearer $TAD"
 curl -s "$A/reportes/solicitudes-permiso?desde=2026-10-01&hasta=2026-10-31" -H "Authorization: Bearer $TAD"   # otro rango, otro resultado
 curl -s "$A/reportes/recetas-por-categoria?desde=2026-11-01&hasta=2026-11-30" -H "Authorization: Bearer $TAD"
-curl -s "$A/reportes/recetas-por-categoria"                                 -H "Authorization: Bearer $TA"    # Estándar: solo sus recetas
+curl -s "$A/reportes/recetas-por-categoria"                                 -H "Authorization: Bearer $TN"    # Estándar: solo sus recetas
+curl -s "$A/reportes/solicitudes-permiso"                                   -H "Authorization: Bearer $TN"    # Estándar: solo sus solicitudes
 ```
 
 ## API externa

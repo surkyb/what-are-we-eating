@@ -33,7 +33,7 @@ Escritos **antes** de delegar la construcción al agente (Práctica 5). Cada cri
 | N-15 | RF-NOT-07 | **Cuando** el usuario llama `PUT /notificaciones/preferencias` con `{"correoActivo": false}`. **Entonces** 200 y `GET /notificaciones/preferencias` devuelve `correoActivo = false`. | Respuesta del GET. |
 | N-16 | RF-NOT-07 | **Dado** `correoActivo = false` en un destinatario. **Cuando** se genera una notificación para él. **Entonces** aparece en `GET /notificaciones` y **no** se agrega ninguna fila a `CorreosEnCola` para su correo. | Contar filas de `CorreosEnCola` del destinatario antes y después. |
 | N-17 | RF-NOT-07 | **Cuando** el usuario vuelve a poner `correoActivo = true`. **Entonces** las notificaciones nuevas vuelven a encolar correo; las anteriores no se encolan retroactivamente. | Misma consulta SQL. |
-| N-18 | RD-06 | **Cuando** se invoca cualquier operación de `/notificaciones` sin token o con sesión cerrada. **Entonces** 401. | Código HTTP. |
+| N-18 | RF-NOT-04, 05, 07 (RD-06) | **Cuando** se invoca cualquier operación de `/notificaciones` sin token o con sesión cerrada. **Entonces** 401. | Código HTTP. |
 | N-19 | RF-NOT-08 | **Cuando** se crea una solicitud con el servidor SMTP apagado o sin variables `Smtp__*`. **Entonces** la API responde 201 normalmente (el API no usa SMTP). | Código HTTP con el perfil `correo` apagado. |
 
 ## B. Cola de correos
@@ -55,7 +55,7 @@ Escritos **antes** de delegar la construcción al agente (Práctica 5). Cada cri
 | ID | Requisito | Dado / Cuando / Entonces | Cómo se comprueba |
 | :--- | :--- | :--- | :--- |
 | R-01 | RF-REP-01, 03 | **Dado** 7 solicitudes (4 `Aplicada`, 2 `Rechazada`, 1 `Pendiente`). **Cuando** el Administrador llama `GET /reportes/solicitudes-permiso`. **Entonces** recibe filas agrupadas por estado y período (mes) con `cantidad`, y un total; hay menos filas que las 7 solicitudes. | Contar filas de la respuesta y sumar `cantidad` = 7. |
-| R-02 | RF-REP-02, 03 | **Dado** recetas en varios estados y categorías. **Cuando** se llama `GET /reportes/recetas-por-categoria`. **Entonces** hay una fila por categoría con total, publicadas, rechazadas y `tasaAprobacion` (publicadas / (publicadas + rechazadas), `null` si no hubo decisiones). | Verificar a mano una categoría; filas < recetas. |
+| R-02 | RF-REP-02, 03 | **Dado** recetas en varios estados y categorías. **Cuando** se llama `GET /reportes/recetas-por-categoria`. **Entonces** hay una fila por categoría con total, publicadas, rechazadas y `tasaAprobacion` (publicadas / (publicadas + rechazadas), `null` si no hubo decisiones). `publicadas` cuenta las recetas en `Publicada` o `Archivada`, y el cálculo usa el estado actual (ver «Cambios posteriores»). | Verificar a mano una categoría; filas < recetas. |
 | R-03 | RF-REP-03 | **Cuando** se inspecciona la implementación. **Entonces** la agrupación se hace en la consulta (`GroupBy` traducido a SQL) o en una función propia, no listando todos los registros para resumirlos en el cliente. | Revisar el servicio de reportes y el SQL generado. |
 | R-04 | RF-REP-04 | **Dado** que A y B (Estándar) tienen solicitudes. **Cuando** A llama `GET /reportes/solicitudes-permiso`. **Entonces** las cantidades cuentan solo las de A; el total no incluye las de B. | Sumar cantidades = solicitudes propias de A. |
 | R-05 | RF-REP-04 | **Cuando** un Estándar llama `GET /reportes/recetas-por-categoria`. **Entonces** solo cuenta las recetas de las que es autor. | Comparar con `GET /recetas/mias`. |
@@ -63,12 +63,19 @@ Escritos **antes** de delegar la construcción al agente (Práctica 5). Cada cri
 | R-07 | RF-REP-05 | **Dado** solicitudes creadas en dos meses distintos. **Cuando** se llama con `?desde=2026-10-01&hasta=2026-10-31` y luego con `?desde=2026-11-01&hasta=2026-11-30`. **Entonces** las dos respuestas son distintas y cada una solo cuenta registros de su rango. | Comparar ambas respuestas. |
 | R-08 | RF-REP-05 | **Cuando** el mismo filtro se aplica a `recetas-por-categoria`. **Entonces** dos rangos distintos dan resultados distintos sobre los mismos datos. | Comparar respuestas. |
 | R-09 | RF-REP-05, RD-07 | **Cuando** `desde` es posterior a `hasta`, o una fecha no tiene formato válido. **Entonces** 400 con mensaje controlado. | Código HTTP. |
-| R-10 | RD-06 | **Cuando** se llama a cualquier reporte sin sesión. **Entonces** 401. | Código HTTP. |
+| R-10 | RF-REP-04 (RD-06) | **Cuando** se llama a cualquier reporte sin sesión. **Entonces** 401. | Código HTTP. |
 
 ## D. No regresión
 
-| ID | Condición | Cómo se comprueba |
-| :--- | :--- | :--- |
-| G-01 | **Dado** el código de la Práctica 4. **Cuando** se agregan notificaciones y reportes. **Entonces** `dotnet test WhatAreWeEating.slnx` pasa con `Con error: 0` y sin modificar ni borrar ninguna prueba existente (solo se pueden agregar). | Ejecutar la suite. |
-| G-02 | Los seis frentes del README (registro con activación por cola, sesión, recuperación, permisos, recetas y documentos que sobreviven a `docker compose down`) siguen respondiendo igual. | Seguir la sección «Prueba rápida de los seis frentes». |
-| G-03 | Una migración nueva crea las tablas/columnas nuevas; las migraciones anteriores no se tocan y `docker compose up --build` aplica todo sin pasos manuales. | `git diff` sobre `Migrations/` y levantar el contenedor. |
+| ID | Requisito | Condición | Cómo se comprueba |
+| :--- | :--- | :--- | :--- |
+| G-01 | RF-NOT-01 a 13, RF-REP-01 a 05 | **Dado** el código de la Práctica 4. **Cuando** se agregan notificaciones y reportes. **Entonces** `dotnet test WhatAreWeEating.slnx` pasa con `Con error: 0` y sin modificar ni borrar ninguna prueba existente (solo se pueden agregar). | Ejecutar la suite. |
+| G-02 | RF-NOT-08, RF-NOT-09 | Los seis frentes del README (registro con activación por cola, sesión, recuperación, permisos, recetas y documentos que sobreviven a `docker compose down`) siguen respondiendo igual. | Seguir la sección «Prueba rápida de los seis frentes». |
+| G-03 | RF-NOT-04, RF-NOT-11, RF-REP-05 | Una migración nueva crea las tablas/columnas nuevas; las migraciones anteriores no se tocan y `docker compose up --build` aplica todo sin pasos manuales. | `git diff` sobre `Migrations/` y levantar el contenedor. |
+
+## Cambios posteriores a la entrega del agente
+
+La versión con la que se delegó es la del primer commit de este archivo. Después se cambió lo siguiente:
+
+- **R-02:** se precisó que las recetas `Archivada` cuentan como `publicadas`. La versión original no lo decía y el código no las contaba.
+- **N-18, R-10 y G-01 a G-03:** se completaron las referencias a RF-NOT / RF-REP. Sus condiciones no cambiaron.

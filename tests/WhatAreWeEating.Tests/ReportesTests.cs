@@ -147,6 +147,33 @@ public class ReportesTests
         Assert.Equal(0m, reporte.Filas.Single(f => f.CategoriaId == postres).TasaAprobacion);
     }
 
+    // RF-REP-02: archivar una receta aprobada no le quita la aprobación
+    [Fact]
+    public async Task RecetasPorCategoria_RecetaArchivada_SigueContandoComoAprobada()
+    {
+        // Preparar
+        var contexto = NuevoContexto();
+        var sopas = new Categoria { Id = Guid.NewGuid(), Nombre = "Sopas" };
+        contexto.Categorias.Add(sopas);
+        foreach (var estado in new[] { EstadoReceta.Archivada, EstadoReceta.Rechazada })
+        {
+            contexto.Recetas.Add(new Receta
+            {
+                Id = Guid.NewGuid(), Nombre = "r", Instrucciones = "i", AutorId = Ana, CategoriaId = sopas.Id, Estado = estado
+            });
+        }
+
+        contexto.SaveChanges();
+        var servicio = new RecetaService(contexto, new PermisoService(contexto, TimeProvider.System));
+
+        // Actuar
+        var reporte = await servicio.ReporteAprobacionPorCategoriaAsync(Admin, RolUsuario.Administrador, null, null);
+
+        // Verificar
+        var fila = Assert.Single(reporte.Filas);
+        Assert.Equal((1, 1, 0.5m), (fila.Publicadas, fila.Rechazadas, fila.TasaAprobacion!.Value));
+    }
+
     // RF-REP-04
     [Fact]
     public async Task RecetasPorCategoria_Estandar_SoloCuentaSusRecetas()

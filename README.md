@@ -271,7 +271,7 @@ Ambos usan agregación real en la consulta (`GROUP BY` en SQL Server, no un list
 | Reporte | Pregunta que responde | Qué devuelve |
 | :--- | :--- | :--- |
 | `GET /reportes/solicitudes-permiso` (Core) | ¿Cuántas solicitudes de permiso hay por mes y estado? | Una fila por (año, mes, estado) con `cantidad`, y `total`. |
-| `GET /reportes/recetas-por-categoria` (negocio) | **¿Qué categorías producen recetas que el Administrador aprueba y cuáles se rechazan?** | Una fila por categoría: `total`, `publicadas`, `rechazadas`, `enRevision` y `tasaAprobacion` = publicadas / (publicadas + rechazadas) (`null` si aún no hubo decisiones). Filtra por la fecha de creación de la receta. |
+| `GET /reportes/recetas-por-categoria` (negocio) | **¿Qué categorías producen recetas que el Administrador aprueba y cuáles se rechazan?** | Una fila por categoría: `total`, `publicadas`, `rechazadas`, `enRevision` y `tasaAprobacion` = publicadas / (publicadas + rechazadas) (`null` si aún no hubo decisiones). `publicadas` incluye las `Archivada` (fueron aprobadas antes de archivarse). Se calcula sobre el estado actual: una rechazada que su autor retoma a `Borrador` deja de contar como rechazada. Filtra por la fecha de creación de la receta. |
 
 Con los datos del bloque de «Notificaciones» (todos creados hoy), un rango que incluya la fecha de hoy los cuenta y uno anterior devuelve `total` 0; ajuste las fechas al día en que lo pruebe.
 

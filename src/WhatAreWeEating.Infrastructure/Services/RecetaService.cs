@@ -273,7 +273,8 @@ public class RecetaService : IRecetaService
                 g.Key.CategoriaId,
                 g.Key.Nombre,
                 Total = g.Count(),
-                Publicadas = g.Count(r => r.Estado == EstadoReceta.Publicada),
+                // A Archivada solo se llega desde Publicada: esa receta fue aprobada y sigue contando como tal
+                Publicadas = g.Count(r => r.Estado == EstadoReceta.Publicada || r.Estado == EstadoReceta.Archivada),
                 Rechazadas = g.Count(r => r.Estado == EstadoReceta.Rechazada),
                 EnRevision = g.Count(r => r.Estado == EstadoReceta.EnRevision)
             })

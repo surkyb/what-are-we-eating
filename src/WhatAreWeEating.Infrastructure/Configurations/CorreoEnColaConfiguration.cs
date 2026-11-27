@@ -45,5 +45,9 @@ public class CorreoEnColaConfiguration : IEntityTypeConfiguration<CorreoEnCola>
 
         builder.Property(c => c.UltimoError)
             .IsRequired(false);
+
+        builder.Property(c => c.ReservadoHasta)
+            .IsRequired(false)
+            .IsConcurrencyToken();
     }
 }

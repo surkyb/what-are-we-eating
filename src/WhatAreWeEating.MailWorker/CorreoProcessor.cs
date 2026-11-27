@@ -50,10 +50,12 @@ public sealed class CorreoProcessor
 
             var correo = await context.CorreosEnCola.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
-            if (correo is null || correo.Estado != EstadoCorreo.Pendiente)
+            // RF-NOT-12: se reserva ANTES de enviar; sin la reserva guardada no se envía nada
+            if (correo is null || !correo.Reservar(DateTime.UtcNow)
+                || !await GuardarSiNadieMasCambioAsync(context, cancellationToken))
             {
                 omitidos++;
-                Console.WriteLine($"[{id}] Omitido: ya no está pendiente.");
+                Console.WriteLine($"[{id}] Omitido: ya no está pendiente o lo está enviando otro procesador.");
                 continue;
             }
 
@@ -79,28 +81,42 @@ public sealed class CorreoProcessor
                     correo.Estado = EstadoCorreo.Fallido;
                 }
 
-                await context.SaveChangesAsync(cancellationToken);
+                correo.ReservadoHasta = null;
+                await GuardarSiNadieMasCambioAsync(context, cancellationToken);
 
                 fallidos++;
                 Console.WriteLine($"[{id}] Falló el envío (intento {correo.Intentos}/{CorreoEnCola.MaxIntentos}){(agotado ? ": queda Fallido" : string.Empty)}: {mensaje}");
                 continue;
             }
 
-            // Marca como enviado solo si sigue Pendiente en la BD, para no pisar a otra instancia
-            var filas = await context.CorreosEnCola
-                .Where(c => c.Id == id && c.Estado == EstadoCorreo.Pendiente)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(c => c.Estado, EstadoCorreo.Enviado)
-                    .SetProperty(c => c.FechaEnvio, DateTime.UtcNow)
-                    .SetProperty(c => c.FechaUltimoIntento, DateTime.UtcNow)
-                    .SetProperty(c => c.UltimoError, (string?)null),
-                    cancellationToken);
+            correo.Estado = EstadoCorreo.Enviado;
+            correo.FechaEnvio = DateTime.UtcNow;
+            correo.FechaUltimoIntento = correo.FechaEnvio;
+            correo.UltimoError = null;
+            correo.ReservadoHasta = null;
+
+            // Ya salió: se guarda aunque se pida cancelar, para no reenviarlo en la próxima ejecución
+            var marcado = await GuardarSiNadieMasCambioAsync(context, CancellationToken.None);
 
             enviados++;
-            Console.WriteLine($"[{id}] Enviado.{(filas == 0 ? " (otra instancia ya lo había marcado)" : string.Empty)}");
+            Console.WriteLine($"[{id}] Enviado.{(marcado ? string.Empty : " (la reserva venció y otro procesador lo tomó)")}");
         }
 
         return new ResumenProceso(enviados, fallidos, omitidos);
+    }
+
+    // false = otro procesador cambió la reserva entre la lectura y el guardado
+    private static async Task<bool> GuardarSiNadieMasCambioAsync(AppDbContext context, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return false;
+        }
     }
 
     // Solo tipo y mensaje de la excepción: sin traza y sin la contraseña SMTP (RD-10)

@@ -61,6 +61,10 @@ namespace WhatAreWeEating.Infrastructure.Migrations
                         .HasColumnType("int")
                         .HasDefaultValue(0);
 
+                    b.Property<DateTime?>("ReservadoHasta")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("UltimoError")
                         .HasColumnType("nvarchar(max)");
 

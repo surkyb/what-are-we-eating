@@ -822,6 +822,7 @@ $l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 2525); $l.Start()
 while ($true) {
     $c = $l.AcceptTcpClient(); $s = $c.GetStream()
     $r = [IO.StreamReader]::new($s); $w = [IO.StreamWriter]::new($s); $w.AutoFlush = $true
+    $w.NewLine = "`r`n"   # SMTP exige CRLF; en Linux y Mac el final de línea por defecto es otro
     $w.WriteLine('220 smtp-falso'); $datos = $false
     while (($linea = $r.ReadLine()) -ne $null) {
         if ($datos) { if ($linea -eq '.') { $datos = $false; $w.WriteLine('250 ok') }; continue }

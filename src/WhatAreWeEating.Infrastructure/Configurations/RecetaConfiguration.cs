@@ -30,7 +30,9 @@ public class RecetaConfiguration : IEntityTypeConfiguration<Receta>
             .HasConversion<string>()
             .HasMaxLength(30)
             .HasDefaultValue(EstadoReceta.Borrador)
-            .IsRequired();
+            .IsRequired()
+            // Dos transiciones simultáneas sobre la misma receta: solo guarda la que leyó el estado vigente
+            .IsConcurrencyToken();
 
         builder.Property(r => r.FechaCreacion)
             .IsRequired()

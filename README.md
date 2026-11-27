@@ -135,11 +135,8 @@ function Cola($correo) {
    $ID = (Api Post '/permisos/solicitudes' @{ permiso = 'directorio.consultar' } $TA).Cuerpo.id          # 201 Pendiente
    (Api Post "/permisos/solicitudes/$ID/aprobar" $null $TAD).Codigo     # 200 Aplicada
    (Api Post "/permisos/solicitudes/$ID/aprobar" $null $TAD).Codigo     # 409: aprobar dos veces no está en la tabla
-   # Rechazar: la nueva solicitud usa el otro permiso (repetir directorio.consultar daría 409 porque Ana ya lo tiene)
-   $ID = (Api Post '/permisos/solicitudes' @{ permiso = 'recetas.consultar-preparables' } $TA).Cuerpo.id
-   (Api Post "/permisos/solicitudes/$ID/rechazar" @{ motivo = 'no procede' } $TAD).Codigo   # 200 Rechazada
-   (Api Post "/permisos/solicitudes/$ID/aprobar" $null $TAD).Codigo                         # 409: de Rechazada no se sale
    ```
+   Para rechazar: crea otra solicitud y usa `Api Post "/permisos/solicitudes/$ID/rechazar" @{ motivo = 'no procede' } $TAD` (200); aprobarla después da 409.
 6. **Módulo de negocio (recetas):** una operación válida y la transición prohibida `Borrador → Publicada`:
    ```powershell
    $CAT = (Api Post '/categorias' @{ nombre = 'Sopas' } $TAD).Cuerpo.id
@@ -271,8 +268,8 @@ Encolados                                                                    # e
 - **Máximo de intentos: 3** (`CorreoEnCola.MaxIntentos`). Un envío que falla suma un intento y deja el motivo; al tercer fallo el correo queda `Fallido` y ya no se reintenta ni se borra.
 - **Ejecutar el procesador** (proceso independiente, procesa los `Pendiente` y termina). Con `SMTP_*` completos en `.env`:
   ```powershell
-  # Define el comando. Cada vez que escriba Worker, el procesador se ejecuta una vez (la prueba de fallo de abajo ya lo llama)
   function Worker { docker compose --profile correo run --rm --entrypoint dotnet mailworker WhatAreWeEating.MailWorker.dll }
+  Worker
   ```
   (o `docker compose --profile correo up --build`, que lo repite cada 15 segundos). Con el servidor de ejemplo `smtp.example.com` del `.env.example` el envío falla, que es justo lo que hace falta para la siguiente prueba.
 - **Provocar un fallo de envío:** deje `SMTP_HOST` apuntando a un servidor que no responde (el del ejemplo, o `SMTP_HOST=127.0.0.1` con `SMTP_PORT=2525` y nada escuchando), genere un correo (cualquiera de los eventos de arriba) y ejecute el procesador tres veces (sin el bucle de `--profile correo up` corriendo, que reintentaría solo). Si cambió `.env`, vuelva a levantar o use `docker compose --profile correo run` como abajo, que lee `.env` en cada ejecución:

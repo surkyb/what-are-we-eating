@@ -285,7 +285,9 @@ public class RecetaService : IRecetaService
                 Total = g.Count(),
                 // A Archivada solo se llega desde Publicada: esa receta fue aprobada y sigue contando como tal
                 Publicadas = g.Count(r => r.Estado == EstadoReceta.Publicada || r.Estado == EstadoReceta.Archivada),
-                Rechazadas = g.Count(r => r.Estado == EstadoReceta.Rechazada),
+                // El motivo solo se escribe al rechazar y no se borra al retomar: es la huella del rechazo, aunque
+                // la receta haya vuelto a Borrador o se haya publicado después
+                Rechazadas = g.Count(r => r.Estado == EstadoReceta.Rechazada || r.MotivoRechazo != null),
                 EnRevision = g.Count(r => r.Estado == EstadoReceta.EnRevision)
             })
             .ToListAsync(ct);

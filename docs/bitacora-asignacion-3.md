@@ -111,6 +111,15 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 
 ---
 
+## Verificación final (ejecutada por el agente, 2026-11-27)
+
+- En un clon limpio, cada prueba `Hallazgo<N>` ejecutada sobre el commit anterior a su corrección **falla**, y en su commit la suite completa pasa (118, 119, 120, 122, 123 y 125 pruebas). En la punta: 125 superadas, `Con error: 0`; compilación sin advertencias.
+- De las pruebas anteriores solo cambió un comentario en `CorreoColaTests.cs`; no se tocaron migraciones existentes ni `PoliciesCatalogo.cs`.
+- Seis frentes del README sobre volúmenes nuevos, con los valores de `.env.example` (`registro 201`, activación 200; sesión 200/200/401; Estándar 403; recuperación 200/200; permisos 200/409/200/409; receta 409/200/200) y un documento que se descargó igual tras `docker compose down` y volver a levantar.
+- Con el servidor de ejemplo, tres ejecuciones del procesador dejaron los 8 correos `Fallido` con 3 intentos.
+
+---
+
 ## Qué cambio en mi forma de delegar
 
 1. **Reviso los criterios antes de dejar programar.** En la Práctica 5 los redactó el agente y pasaron directo. Quedó escrito en la definición de terminado de `AGENTS.md`.

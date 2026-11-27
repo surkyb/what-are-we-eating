@@ -21,7 +21,8 @@ public enum ResultadoPermiso
     SolicitudDuplicada,
     TransicionNoPermitida,
     AutoResolucion,
-    MotivoRequerido
+    MotivoRequerido,
+    MotivoDemasiadoLargo
 }
 
 public sealed record PermisoResultado(ResultadoPermiso Resultado, string? Mensaje = null, SolicitudPermisoDto? Solicitud = null)

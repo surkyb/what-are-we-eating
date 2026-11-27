@@ -170,6 +170,8 @@ public class PermisoService : IPermisoService
             "Nadie puede resolver su propia solicitud."),
         ResultadoTransicion.MotivoRequerido => new PermisoResultado(ResultadoPermiso.MotivoRequerido,
             "El rechazo requiere un motivo escrito."),
+        ResultadoTransicion.MotivoDemasiadoLargo => new PermisoResultado(ResultadoPermiso.MotivoDemasiadoLargo,
+            $"El motivo del rechazo admite como máximo {SolicitudPermiso.LongitudMaximaMotivo} caracteres."),
         _ => new PermisoResultado(ResultadoPermiso.TransicionNoPermitida,
             "La transición no está permitida desde el estado actual de la solicitud.")
     };

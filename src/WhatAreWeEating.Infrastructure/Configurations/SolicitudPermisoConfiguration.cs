@@ -20,7 +20,7 @@ public class SolicitudPermisoConfiguration : IEntityTypeConfiguration<SolicitudP
             .HasMaxLength(20);
 
         builder.Property(s => s.FechaCreacion).IsRequired();
-        builder.Property(s => s.MotivoRechazo).HasMaxLength(500);
+        builder.Property(s => s.MotivoRechazo).HasMaxLength(SolicitudPermiso.LongitudMaximaMotivo);
         builder.Property(s => s.RowVersion).IsRowVersion();
 
         builder.HasIndex(s => s.SolicitanteId);

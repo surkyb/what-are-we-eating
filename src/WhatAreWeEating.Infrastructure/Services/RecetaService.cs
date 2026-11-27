@@ -363,6 +363,7 @@ public class RecetaService : IRecetaService
         ResultadoReceta.NoEsAutor => "Solo el autor de la receta puede hacerlo.",
         ResultadoReceta.DatosIncompletos => "La receta necesita nombre, instrucciones y al menos un ingrediente.",
         ResultadoReceta.MotivoRequerido => "El rechazo requiere un motivo escrito.",
+        ResultadoReceta.MotivoDemasiadoLargo => $"El motivo del rechazo admite como máximo {Receta.LongitudMaximaMotivo} caracteres.",
         _ => "Operación no permitida."
     };
 

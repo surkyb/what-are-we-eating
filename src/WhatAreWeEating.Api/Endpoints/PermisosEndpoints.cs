@@ -157,7 +157,8 @@ public static class PermisosEndpoints
         return resultado.Resultado switch
         {
             ResultadoPermiso.NoEncontrado => Results.NotFound(cuerpo),
-            ResultadoPermiso.PermisoInvalido or ResultadoPermiso.MotivoRequerido => Results.BadRequest(cuerpo),
+            ResultadoPermiso.PermisoInvalido or ResultadoPermiso.MotivoRequerido or ResultadoPermiso.MotivoDemasiadoLargo
+                => Results.BadRequest(cuerpo),
             _ => Results.Json(cuerpo, statusCode: StatusCodes.Status409Conflict)
         };
     }

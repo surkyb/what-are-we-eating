@@ -11,5 +11,6 @@ public enum ResultadoReceta
     DatosIncompletos,
     MotivoRequerido,
     DatosInvalidos,
-    PermisoRequerido
+    PermisoRequerido,
+    MotivoDemasiadoLargo
 }

@@ -24,7 +24,7 @@ public class RecetaConfiguration : IEntityTypeConfiguration<Receta>
             .HasMaxLength(500);
 
         builder.Property(r => r.MotivoRechazo)
-            .HasMaxLength(500);
+            .HasMaxLength(Receta.LongitudMaximaMotivo);
 
         builder.Property(r => r.Estado)
             .HasConversion<string>()

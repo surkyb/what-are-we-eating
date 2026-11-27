@@ -8,7 +8,8 @@ public enum ResultadoTransicion
     Ok,
     TransicionNoPermitida,
     AutoResolucion,
-    MotivoRequerido
+    MotivoRequerido,
+    MotivoDemasiadoLargo
 }
 
 /// <summary>
@@ -28,6 +29,9 @@ public class SolicitudPermiso
     public DateTime? FechaResolucion { get; set; }
     public string? MotivoRechazo { get; set; }
     public DateTime? FechaAplicacion { get; set; }
+
+    /// <summary>Largo máximo del motivo de rechazo; la columna se declara con este mismo valor (RD-07).</summary>
+    public const int LongitudMaximaMotivo = 500;
 
     /// <summary>Token de concurrencia: dos resoluciones simultáneas no pueden ganar las dos (RF-GP-06).</summary>
     public byte[] RowVersion { get; set; } = [];
@@ -77,6 +81,11 @@ public class SolicitudPermiso
         if (string.IsNullOrWhiteSpace(motivo))
         {
             return ResultadoTransicion.MotivoRequerido;
+        }
+
+        if (motivo.Trim().Length > LongitudMaximaMotivo)
+        {
+            return ResultadoTransicion.MotivoDemasiadoLargo;
         }
 
         Estado = EstadoSolicitudPermiso.Rechazada;

@@ -75,76 +75,55 @@ El registro solo **encola** el correo de activación; el envío real lo hace el 
 
 ### Prueba rápida de los seis frentes (contenedor levantado)
 
-Todo se escribe en **PowerShell** y es contra `http://localhost:5228`; sin PowerShell, el mismo recorrido se hace en `http://localhost:5228/swagger` (login, botón **Authorize** y pegar el token). Los correos no se envían (ver «Activación por correo»): el token y el código se leen de la cola con la función `Cola`. Pega primero estas funciones auxiliares, en la carpeta del repositorio y con el proyecto levantado; las secciones «Notificaciones» y «Reportes» las reutilizan:
+Sirve en bash (Git Bash, WSL, macOS o Linux). Todo es contra `http://localhost:5228`; sin `curl`, el mismo recorrido se hace en `http://localhost:5228/swagger` (login, botón **Authorize** y pegar el token). Los correos no se envían (ver «Activación por correo»): el token y el código se leen de la cola con este comando, que se reutiliza abajo cambiando el correo:
 
-```powershell
-$A = "http://localhost:5228"
-function Login($correo, $pass) {
-    (Invoke-RestMethod "$A/auth/login" -Method Post -ContentType 'application/json' `
-        -Body (@{ correo = $correo; password = $pass } | ConvertTo-Json)).token
-}
-# Llama a la API y devuelve Codigo (HTTP) y Cuerpo (el JSON ya convertido), también en los errores 4xx
-function Api($metodo, $ruta, $cuerpo = $null, $token = $null) {
-    $h = @{}; if ($token) { $h.Authorization = "Bearer $token" }
-    $a = @{ Uri = "$A$ruta"; Method = $metodo; Headers = $h; UseBasicParsing = $true }
-    if ($null -ne $cuerpo) { $a.ContentType = 'application/json'; $a.Body = ($cuerpo | ConvertTo-Json -Depth 5) }
-    try { $r = Invoke-WebRequest @a; $s = [int]$r.StatusCode; $c = $r.Content }
-    catch {
-        $resp = $_.Exception.Response; $s = [int]$resp.StatusCode; $c = $_.ErrorDetails.Message
-        if (-not $c -and $resp.PSObject.Methods['GetResponseStream']) {
-            $st = $resp.GetResponseStream(); $st.Position = 0; $c = [IO.StreamReader]::new($st).ReadToEnd()
-        }
-    }
-    $j = $null; try { $j = $c | ConvertFrom-Json } catch {}
-    [pscustomobject]@{ Codigo = $s; Cuerpo = $j }
-}
-# Último correo en cola para un destinatario (de aquí salen el token de activación y el código de recuperación)
-function Cola($correo) {
-    docker compose exec -T db sqlcmd -C -S localhost -d WhatAreWeEating -y 0 -Q "SELECT TOP 1 Cuerpo FROM CorreosEnCola WHERE Destinatario='$correo' ORDER BY FechaCreacion DESC"
-}
+```bash
+cola() { docker compose exec -T db sqlcmd -C -S localhost -d WhatAreWeEating -y 0 -Q "SELECT TOP 1 Cuerpo FROM CorreosEnCola WHERE Destinatario='$1' ORDER BY FechaCreacion DESC"; }
+A=http://localhost:5228; J="Content-Type: application/json"
+login() { curl -s $A/auth/login -H "$J" -d "{\"correo\":\"$1\",\"password\":\"$2\"}" | sed 's/.*"token":"\([^"]*\)".*/\1/'; }
 ```
 
 1. **Registro con activación por correo.** Registra, lee el correo y abre el enlace (o pega el token):
-   ```powershell
-   Api Post '/auth/registro' @{ nombre = 'Ana'; correo = 'ana@example.com'; password = 'Clave12345' }   # Codigo 201
-   Cola ana@example.com                      # trae http://localhost:5228/auth/activar?token=<TOKEN>
-   Api Get "/auth/activar?token=<TOKEN>"     # Codigo 200: cuenta activa
+   ```bash
+   curl -s $A/auth/registro -H "$J" -d '{"nombre":"Ana","correo":"ana@example.com","password":"Clave12345"}'   # 201
+   cola ana@example.com                      # trae http://localhost:5228/auth/activar?token=<TOKEN>
+   curl -s "$A/auth/activar?token=<TOKEN>"   # 200: cuenta activa
    ```
 2. **Inicio y cierre de sesión:**
-   ```powershell
-   $TA = Login ana@example.com Clave12345
-   (Api Get '/auth/me' $null $TA).Codigo                # 200
-   (Api Post '/auth/logout' $null $TA).Codigo           # 200
-   (Api Get '/auth/me' $null $TA).Codigo                # 401: la sesión se cerró
+   ```bash
+   TA=$(login ana@example.com Clave12345)
+   curl -s -o /dev/null -w "%{http_code}\n" $A/auth/me -H "Authorization: Bearer $TA"                  # 200
+   curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/auth/logout -H "Authorization: Bearer $TA"      # 200
+   curl -s -o /dev/null -w "%{http_code}\n" $A/auth/me -H "Authorization: Bearer $TA"                  # 401: la sesión se cerró
    ```
 3. **Rechazo a un Estándar en una operación de Administrador:**
-   ```powershell
-   $TA = Login ana@example.com Clave12345
-   (Api Get '/admin/usuarios' $null $TA).Codigo         # 403
+   ```bash
+   TA=$(login ana@example.com Clave12345)
+   curl -s -o /dev/null -w "%{http_code}\n" $A/admin/usuarios -H "Authorization: Bearer $TA"           # 403
    ```
 4. **Recuperación de contraseña** (el código es la línea que sigue a «Tu código de recuperación es:» en el cuerpo del correo):
-   ```powershell
-   (Api Post '/auth/recuperar' @{ correo = 'ana@example.com' }).Codigo                                      # 200
-   Cola ana@example.com
-   (Api Post '/auth/restablecer' @{ codigo = '<CODIGO>'; passwordNueva = 'Nueva12345' }).Codigo             # 200
-   (Login ana@example.com Nueva12345).Substring(0, 20)                                                       # la contraseña nueva entra
+   ```bash
+   curl -s $A/auth/recuperar -H "$J" -d '{"correo":"ana@example.com"}'                                  # 200
+   cola ana@example.com
+   curl -s $A/auth/restablecer -H "$J" -d '{"codigo":"<CODIGO>","passwordNueva":"Nueva12345"}'          # 200
+   login ana@example.com Nueva12345 | head -c 20; echo                                                  # la contraseña nueva entra
    ```
 5. **Gestión de permisos** (el Administrador sembrado es `admin@whatareweeating.test` / `Admin12345` del ejemplo):
-   ```powershell
-   $TA = Login ana@example.com Nueva12345; $TAD = Login admin@whatareweeating.test Admin12345
-   $ID = (Api Post '/permisos/solicitudes' @{ permiso = 'directorio.consultar' } $TA).Cuerpo.id          # 201 Pendiente
-   (Api Post "/permisos/solicitudes/$ID/aprobar" $null $TAD).Codigo     # 200 Aplicada
-   (Api Post "/permisos/solicitudes/$ID/aprobar" $null $TAD).Codigo     # 409: aprobar dos veces no está en la tabla
+   ```bash
+   TA=$(login ana@example.com Nueva12345); TAD=$(login admin@whatareweeating.test Admin12345)
+   curl -s $A/permisos/solicitudes -H "$J" -H "Authorization: Bearer $TA" -d '{"permiso":"directorio.consultar"}'   # 201 Pendiente; copie el "id" como <ID>
+   curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/permisos/solicitudes/<ID>/aprobar -H "Authorization: Bearer $TAD"   # 200 Aplicada
+   curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/permisos/solicitudes/<ID>/aprobar -H "Authorization: Bearer $TAD"   # 409: aprobar dos veces no está en la tabla
    ```
-   Para rechazar: crea otra solicitud y usa `Api Post "/permisos/solicitudes/$ID/rechazar" @{ motivo = 'no procede' } $TAD` (200); aprobarla después da 409.
+   Para rechazar: crea otra solicitud y usa `POST /permisos/solicitudes/<ID>/rechazar` con `{"motivo":"no procede"}` (200); aprobarla después da 409.
 6. **Módulo de negocio (recetas):** una operación válida y la transición prohibida `Borrador → Publicada`:
-   ```powershell
-   $CAT = (Api Post '/categorias' @{ nombre = 'Sopas' } $TAD).Cuerpo.id
-   $ING = (Api Post '/ingredientes' @{ nombre = 'Pollo'; unidadBase = 'g' } $TAD).Cuerpo.id
-   $R = (Api Post '/recetas' @{ nombre = 'Sopa de pollo'; instrucciones = 'Hervir'; categoriaId = $CAT; ingredientes = @(@{ ingredienteId = $ING; cantidad = 200; unidad = 'g' }) } $TA).Cuerpo.id
-   (Api Post "/recetas/$R/publicar" $null $TAD).Codigo            # 409: prohibida desde Borrador
-   (Api Post "/recetas/$R/enviar-a-revision" $null $TA).Codigo    # 200: operación válida
-   (Api Post "/recetas/$R/publicar" $null $TAD).Codigo            # 200
+   ```bash
+   CAT=$(curl -s $A/categorias -H "$J" -H "Authorization: Bearer $TAD" -d '{"nombre":"Sopas"}' | sed 's/.*"id":"\([^"]*\)".*/\1/')
+   ING=$(curl -s $A/ingredientes -H "$J" -H "Authorization: Bearer $TAD" -d '{"nombre":"Pollo","unidadBase":"g"}' | sed 's/.*"id":"\([^"]*\)".*/\1/')
+   R=$(curl -s $A/recetas -H "$J" -H "Authorization: Bearer $TA" -d "{\"nombre\":\"Sopa de pollo\",\"instrucciones\":\"Hervir\",\"categoriaId\":\"$CAT\",\"ingredientes\":[{\"ingredienteId\":\"$ING\",\"cantidad\":200,\"unidad\":\"g\"}]}" | sed 's/.*"id":"\([^"]*\)".*/\1/')
+   curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/recetas/$R/publicar -H "Authorization: Bearer $TAD"            # 409: prohibida desde Borrador
+   curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/recetas/$R/enviar-a-revision -H "Authorization: Bearer $TA"   # 200: operación válida
+   curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/recetas/$R/publicar -H "Authorization: Bearer $TAD"            # 200
    ```
 
 ### Documentos
@@ -200,66 +179,67 @@ Todas las operaciones exigen sesión (`Authorization: Bearer <token>`); sin ella
 | **Evento del negocio:** una receta pasa a `EnRevision` | Cada Administrador activo | RF-NOT-03 |
 | **Evento del negocio:** una receta pasa a `Publicada` o `Rechazada` | Su autor (con el motivo si fue rechazada) | RF-NOT-03 |
 
-Cómo provocarlos, con el contenedor levantado y en PowerShell. El bloque no depende de la prueba rápida (usa un usuario propio, `nora@example.com`); solo necesita las funciones auxiliares `Login`, `Api` y `Cola` de la [prueba rápida de los seis frentes](#prueba-rápida-de-los-seis-frentes-contenedor-levantado). Se ejecuta de arriba hacia abajo, en la misma ventana.
+Cómo provocarlos, con el contenedor levantado. El bloque no depende de la prueba rápida (usa un usuario propio, `nora@example.com`); solo necesita sus funciones `cola`, `login`, `A` y `J`. Se ejecuta de arriba hacia abajo, en la misma terminal.
 
 **Preparación** (registre y active a Nora):
 
-```powershell
-Api Post '/auth/registro' @{ nombre = 'Nora'; correo = 'nora@example.com'; password = 'Clave12345' }
-Cola nora@example.com                      # copie el token del enlace como <TOKEN>
-Api Get "/auth/activar?token=<TOKEN>"
+```bash
+curl -s $A/auth/registro -H "$J" -d '{"nombre":"Nora","correo":"nora@example.com","password":"Clave12345"}'
+cola nora@example.com                      # copie el token del enlace como <TOKEN>
+curl -s "$A/auth/activar?token=<TOKEN>"
 ```
 
-```powershell
-$TN = Login nora@example.com Clave12345; $TAD = Login admin@whatareweeating.test Admin12345
-function Encolados { docker compose exec -T db sqlcmd -C -S localhost -d WhatAreWeEating -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM CorreosEnCola WHERE Destinatario='nora@example.com'" }
+```bash
+TN=$(login nora@example.com Clave12345); TAD=$(login admin@whatareweeating.test Admin12345)
+id() { sed 's/^[^{]*{"id":"\([^"]*\)".*/\1/'; }          # primer "id" de la respuesta
+encolados() { docker compose exec -T db sqlcmd -C -S localhost -d WhatAreWeEating -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM CorreosEnCola WHERE Destinatario='nora@example.com'"; }
 ```
 
 **RF-NOT-01 y 02, solicitudes de permiso:**
 
-```powershell
-$S = (Api Post '/permisos/solicitudes' @{ permiso = 'directorio.consultar' } $TN).Cuerpo.id
-(Api Get '/notificaciones' $null $TAD).Cuerpo | Select-Object tipo, leida, mensaje          # SolicitudPermisoCreada, leida False
-(Api Get '/notificaciones' $null $TN).Cuerpo                                                # vacío: quien solicita no la recibe
-(Api Post "/permisos/solicitudes/$S/rechazar" @{ motivo = 'no procede' } $TAD).Codigo       # 200
-(Api Get '/notificaciones' $null $TN).Cuerpo | Select-Object tipo, mensaje                  # SolicitudPermisoRechazada, "...Motivo: no procede"
-Encolados                                                                                   # además de la interna, hay correo en cola (RF-NOT-06)
+```bash
+S=$(curl -s $A/permisos/solicitudes -H "$J" -H "Authorization: Bearer $TN" -d '{"permiso":"directorio.consultar"}' | id)
+curl -s $A/notificaciones -H "Authorization: Bearer $TAD"        # SolicitudPermisoCreada, "leida":false
+curl -s $A/notificaciones -H "Authorization: Bearer $TN"; echo   # []: quien solicita no la recibe
+curl -s -X POST $A/permisos/solicitudes/$S/rechazar -H "$J" -H "Authorization: Bearer $TAD" -d '{"motivo":"no procede"}'
+curl -s $A/notificaciones -H "Authorization: Bearer $TN"         # SolicitudPermisoRechazada, "...Motivo: no procede"
+encolados                                                        # además de la interna, hay correo en cola (RF-NOT-06)
 ```
 
-Para ver el resultado «aprobada», cree otra solicitud igual y use `Api Post "/permisos/solicitudes/<ID>/aprobar" $null $TAD`.
+Para ver el resultado «aprobada», cree otra solicitud igual y use `POST /permisos/solicitudes/<ID>/aprobar`.
 
 **RF-NOT-04 y 05, leídas y notificaciones ajenas:**
 
-```powershell
-$N = @((Api Get '/notificaciones' $null $TAD).Cuerpo)[0].id         # la más reciente del Administrador
-(Api Post "/notificaciones/$N/leer" $null $TN).Codigo               # 403: es de otro usuario
-(Api Post "/notificaciones/$N/leer" $null $TAD).Codigo              # 200
-(Api Get '/notificaciones?soloNoLeidas=true' $null $TAD).Cuerpo | Select-Object id, tipo     # ya no aparece $N
+```bash
+N=$(curl -s $A/notificaciones -H "Authorization: Bearer $TAD" | id)     # la más reciente del Administrador
+curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/notificaciones/$N/leer -H "Authorization: Bearer $TN"    # 403: es de otro usuario
+curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/notificaciones/$N/leer -H "Authorization: Bearer $TAD"   # 200
+curl -s "$A/notificaciones?soloNoLeidas=true" -H "Authorization: Bearer $TAD"; echo                          # ya no aparece
 ```
 
 **RF-NOT-03, evento del negocio (recetas):**
 
-```powershell
-$CAT = (Api Post '/categorias' @{ nombre = 'Guisos' } $TAD).Cuerpo.id
-$ING = (Api Post '/ingredientes' @{ nombre = 'Res'; unidadBase = 'g' } $TAD).Cuerpo.id
-function Receta($nombre) { (Api Post '/recetas' @{ nombre = $nombre; instrucciones = 'Hervir'; categoriaId = $CAT; ingredientes = @(@{ ingredienteId = $ING; cantidad = 200; unidad = 'g' }) } $TN).Cuerpo.id }
-$R = Receta 'Guiso de res'
-(Api Post "/recetas/$R/enviar-a-revision" $null $TN).Codigo                                  # 200
-(Api Get '/notificaciones?soloNoLeidas=true' $null $TAD).Cuerpo | Select-Object tipo, mensaje   # RecetaEnRevision
-(Api Post "/recetas/$R/publicar" $null $TAD).Codigo                                          # 200
-(Api Get '/notificaciones' $null $TN).Cuerpo | Select-Object tipo, mensaje                   # RecetaPublicada
+```bash
+CAT=$(curl -s $A/categorias -H "$J" -H "Authorization: Bearer $TAD" -d '{"nombre":"Guisos"}' | id)
+ING=$(curl -s $A/ingredientes -H "$J" -H "Authorization: Bearer $TAD" -d '{"nombre":"Res","unidadBase":"g"}' | id)
+receta() { curl -s $A/recetas -H "$J" -H "Authorization: Bearer $TN" -d "{\"nombre\":\"$1\",\"instrucciones\":\"Hervir\",\"categoriaId\":\"$CAT\",\"ingredientes\":[{\"ingredienteId\":\"$ING\",\"cantidad\":200,\"unidad\":\"g\"}]}" | id; }
+R=$(receta "Guiso de res")
+curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/recetas/$R/enviar-a-revision -H "Authorization: Bearer $TN"   # 200
+curl -s "$A/notificaciones?soloNoLeidas=true" -H "Authorization: Bearer $TAD"                                     # RecetaEnRevision
+curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/recetas/$R/publicar -H "Authorization: Bearer $TAD"          # 200
+curl -s $A/notificaciones -H "Authorization: Bearer $TN"                                                          # RecetaPublicada
 ```
 
 **RF-NOT-07, correo desactivado:** la notificación interna aparece y el número de correos de Nora no cambia.
 
-```powershell
-Api Put '/notificaciones/preferencias' @{ correoActivo = $false } $TN        # Cuerpo.correoActivo False
-Encolados                                                                    # anote el número
-$R2 = Receta 'Guiso sin sal'
-(Api Post "/recetas/$R2/enviar-a-revision" $null $TN).Codigo
-(Api Post "/recetas/$R2/rechazar" @{ motivo = 'falta sal' } $TAD).Codigo     # 200
-(Api Get '/notificaciones' $null $TN).Cuerpo | Select-Object tipo, mensaje   # RecetaRechazada, "...Motivo: falta sal"
-Encolados                                                                    # el mismo número: no se encoló correo
+```bash
+curl -s -X PUT $A/notificaciones/preferencias -H "$J" -H "Authorization: Bearer $TN" -d '{"correoActivo":false}'; echo
+encolados                                                        # anote el número
+R2=$(receta "Guiso sin sal")
+curl -s -o /dev/null -X POST $A/recetas/$R2/enviar-a-revision -H "Authorization: Bearer $TN"
+curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/recetas/$R2/rechazar -H "$J" -H "Authorization: Bearer $TAD" -d '{"motivo":"falta sal"}'   # 200
+curl -s $A/notificaciones -H "Authorization: Bearer $TN"         # RecetaRechazada, "...Motivo: falta sal"
+encolados                                                        # el mismo número: no se encoló correo
 ```
 
 ### Cola de correos y procesador
@@ -267,23 +247,22 @@ Encolados                                                                    # e
 - **Estados:** `Pendiente`, `Enviado`, `Fallido`. Cada correo guarda `Intentos`, `FechaCreacion`, `FechaUltimoIntento`, `FechaEnvio` y `UltimoError` (sin la contraseña SMTP).
 - **Máximo de intentos: 3** (`CorreoEnCola.MaxIntentos`). Un envío que falla suma un intento y deja el motivo; al tercer fallo el correo queda `Fallido` y ya no se reintenta ni se borra.
 - **Ejecutar el procesador** (proceso independiente, procesa los `Pendiente` y termina). Con `SMTP_*` completos en `.env`:
-  ```powershell
-  function Worker { docker compose --profile correo run --rm --entrypoint dotnet mailworker WhatAreWeEating.MailWorker.dll }
-  Worker
+  ```bash
+  docker compose --profile correo run --rm --entrypoint dotnet mailworker WhatAreWeEating.MailWorker.dll
   ```
   (o `docker compose --profile correo up --build`, que lo repite cada 15 segundos). Con el servidor de ejemplo `smtp.example.com` del `.env.example` el envío falla, que es justo lo que hace falta para la siguiente prueba.
-- **Provocar un fallo de envío:** deje `SMTP_HOST` apuntando a un servidor que no responde (el del ejemplo, o `SMTP_HOST=127.0.0.1` con `SMTP_PORT=2525` y nada escuchando), genere un correo (cualquiera de los eventos de arriba) y ejecute el procesador tres veces (sin el bucle de `--profile correo up` corriendo, que reintentaría solo). Si cambió `.env`, vuelva a levantar o use `docker compose --profile correo run` como abajo, que lee `.env` en cada ejecución:
-  ```powershell
-  Worker                                                                                              # 1.ª ejecución
-  (Api Get '/admin/correos?estado=Pendiente' $null $TAD).Cuerpo | Select-Object destinatario, estado, intentos, ultimoError   # Intentos 1, UltimoError con el motivo
-  Worker; Worker                                                                                      # 2.ª y 3.ª
-  (Api Get '/admin/correos?estado=Fallido' $null $TAD).Cuerpo | Select-Object destinatario, estado, intentos, ultimoError    # Intentos 3, Estado Fallido
-  (Api Get '/admin/correos' $null $TN).Codigo                                                         # 403 para un Estándar
+- **Provocar un fallo de envío:** deje `SMTP_HOST` apuntando a un servidor que no responde (el del ejemplo, o `SMTP_HOST=127.0.0.1` con `SMTP_PORT=2525` y nada escuchando), genere un correo (cualquiera de los eventos de arriba) y ejecute el procesador tres veces (sin el bucle de `--profile correo up` corriendo, que reintentaría solo):
+  ```bash
+  P="docker compose --profile correo run --rm --entrypoint dotnet mailworker WhatAreWeEating.MailWorker.dll"
+  $P                                                                            # 1.ª ejecución
+  curl -s "$A/admin/correos?estado=Pendiente" -H "Authorization: Bearer $TAD"   # Intentos 1, UltimoError con el motivo
+  $P; $P                                                                        # 2.ª y 3.ª
+  curl -s "$A/admin/correos?estado=Fallido"   -H "Authorization: Bearer $TAD"   # Intentos 3, Estado Fallido
+  curl -s -o /dev/null -w "%{http_code}\n" $A/admin/correos -H "Authorization: Bearer $TN"   # 403 para un Estándar
   ```
 - **Sin duplicados (RF-NOT-12):** con un SMTP que responde, ejecutar el procesador dos veces seguidas envía cada correo una sola vez; la segunda corrida reporta `Enviados=0` y `FechaEnvio` no cambia. Para probarlo sin una cuenta real (Docker Desktop): abra el [Servidor SMTP de prueba local](#servidor-smtp-de-prueba-local) cambiando en su primera línea `[Net.IPAddress]::Loopback` por `[Net.IPAddress]::Any` (así lo alcanza el contenedor), genere una notificación con el correo activo y ejecute dos veces:
-  ```powershell
-  function WorkerSmtpLocal { docker compose --profile correo run --rm -e Smtp__Host=host.docker.internal -e Smtp__Port=2525 -e Smtp__EnableSsl=false --entrypoint dotnet mailworker WhatAreWeEating.MailWorker.dll }
-  WorkerSmtpLocal; WorkerSmtpLocal      # la 2.ª reporta Enviados=0
+  ```bash
+  docker compose --profile correo run --rm -e Smtp__Host=host.docker.internal -e Smtp__Port=2525 -e Smtp__EnableSsl=false --entrypoint dotnet mailworker WhatAreWeEating.MailWorker.dll
   ```
 - **Credenciales (RF-NOT-13):** solo `Smtp__*` por variables de entorno (`.env` no se versiona); no están en el código ni en el historial.
 
@@ -296,19 +275,19 @@ Ambos usan agregación real en la consulta (`GROUP BY` en SQL Server, no un list
 | `GET /reportes/solicitudes-permiso` (Core) | ¿Cuántas solicitudes de permiso hay por mes y estado? | Una fila por (año, mes, estado) con `cantidad`, y `total`. |
 | `GET /reportes/recetas-por-categoria` (negocio) | **¿Qué categorías producen recetas que el Administrador aprueba y cuáles se rechazan?** | Una fila por categoría: `total`, `publicadas`, `rechazadas`, `enRevision` y `tasaAprobacion` = publicadas / (publicadas + rechazadas) (`null` si aún no hubo decisiones). `publicadas` incluye las `Archivada` (fueron aprobadas antes de archivarse). Se calcula sobre el estado actual: una rechazada que su autor retoma a `Borrador` deja de contar como rechazada. Filtra por la fecha de creación de la receta. |
 
-Siga primero el bloque de «Notificaciones»: crea los datos con la fecha de hoy y deja definidos `$TAD` y `$TN`. Cada reporte se consulta con dos rangos sobre esos mismos datos: el de hoy los cuenta y uno anterior devuelve `total` 0. Las fechas de los registros se guardan en **UTC**, por eso `$HOY` se calcula en UTC.
+Siga primero el bloque de «Notificaciones»: crea los datos con la fecha de hoy. Cada reporte se consulta con dos rangos sobre esos mismos datos: el de hoy los cuenta y uno anterior devuelve `total` 0. Las fechas de los registros se guardan en **UTC**, por eso `HOY` se calcula con `date -u`.
 
-```powershell
-$HOY = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
+```bash
+HOY=$(date -u +%F)
 # Core: con rango de hoy y con un rango anterior
-(Api Get "/reportes/solicitudes-permiso?desde=$HOY&hasta=$HOY" $null $TAD).Cuerpo | ConvertTo-Json -Depth 5
-(Api Get '/reportes/solicitudes-permiso?desde=2026-01-01&hasta=2026-01-31' $null $TAD).Cuerpo | ConvertTo-Json -Depth 5
+curl -s "$A/reportes/solicitudes-permiso?desde=$HOY&hasta=$HOY"             -H "Authorization: Bearer $TAD"; echo
+curl -s "$A/reportes/solicitudes-permiso?desde=2026-01-01&hasta=2026-01-31" -H "Authorization: Bearer $TAD"; echo
 # Negocio: los mismos dos rangos
-(Api Get "/reportes/recetas-por-categoria?desde=$HOY&hasta=$HOY" $null $TAD).Cuerpo | ConvertTo-Json -Depth 5
-(Api Get '/reportes/recetas-por-categoria?desde=2026-01-01&hasta=2026-01-31' $null $TAD).Cuerpo | ConvertTo-Json -Depth 5
+curl -s "$A/reportes/recetas-por-categoria?desde=$HOY&hasta=$HOY"             -H "Authorization: Bearer $TAD"; echo
+curl -s "$A/reportes/recetas-por-categoria?desde=2026-01-01&hasta=2026-01-31" -H "Authorization: Bearer $TAD"; echo
 # Estándar: solo sus datos (compare los totales con los del Administrador)
-(Api Get '/reportes/solicitudes-permiso' $null $TN).Cuerpo | ConvertTo-Json -Depth 5
-(Api Get '/reportes/recetas-por-categoria' $null $TN).Cuerpo | ConvertTo-Json -Depth 5
+curl -s "$A/reportes/solicitudes-permiso"   -H "Authorization: Bearer $TN"; echo
+curl -s "$A/reportes/recetas-por-categoria" -H "Authorization: Bearer $TN"; echo
 ```
 
 ## API externa

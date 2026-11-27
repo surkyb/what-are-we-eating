@@ -34,8 +34,7 @@ public class PermisoService : IPermisoService
             s.SolicitanteId == solicitanteId && s.Permiso == nombre && s.Estado == EstadoSolicitudPermiso.Pendiente, cancellationToken);
         if (yaLoTiene || yaPendiente)
         {
-            return new PermisoResultado(ResultadoPermiso.SolicitudDuplicada,
-                "Ya tiene este permiso o una solicitud pendiente para él.");
+            return Duplicada();
         }
 
         var solicitud = SolicitudPermiso.Crear(solicitanteId, nombre!, _reloj.GetUtcNow().UtcDateTime);
@@ -54,10 +53,30 @@ public class PermisoService : IPermisoService
                 cancellationToken: cancellationToken);
         }
 
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            // Si otra petición guardó la misma solicitud entre la comprobación y el guardado, es un duplicado;
+            // cualquier otro fallo sigue su curso. Al no guardarse, tampoco quedan sus notificaciones
+            var ganoOtra = await _context.SolicitudesPermiso.AsNoTracking().AnyAsync(s =>
+                s.SolicitanteId == solicitanteId && s.Permiso == nombre && s.Estado == EstadoSolicitudPermiso.Pendiente
+                && s.Id != solicitud.Id, cancellationToken);
+            if (!ganoOtra)
+            {
+                throw;
+            }
+
+            return Duplicada();
+        }
 
         return new PermisoResultado(ResultadoPermiso.Ok, Solicitud: ADto(solicitud));
     }
+
+    private static PermisoResultado Duplicada() => new(ResultadoPermiso.SolicitudDuplicada,
+        "Ya tiene este permiso o una solicitud pendiente para él.");
 
     public async Task<IReadOnlyList<SolicitudPermisoDto>> ListarPendientesAsync(CancellationToken cancellationToken = default)
     {

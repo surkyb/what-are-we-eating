@@ -262,6 +262,10 @@ namespace WhatAreWeEating.Infrastructure.Migrations
 
                     b.HasIndex("SolicitanteId");
 
+                    b.HasIndex("SolicitanteId", "Permiso")
+                        .IsUnique()
+                        .HasFilter("[Estado] = 'Pendiente'");
+
                     b.ToTable("SolicitudesPermiso", (string)null);
                 });
 

@@ -49,7 +49,11 @@ Debe terminar con `Con error: 0`. Ejecútalo antes de dar por terminada cualquie
 - Los correos **solo se encolan** en `CorreosEnCola`; jamás se envían dentro de la operación que los origina.
 - Las reglas de las entidades (transiciones, condiciones) viven en la entidad, no en los endpoints.
 - Cada prueba nueva lleva `// Preparar`, `// Actuar`, `// Verificar`, comprueba un solo comportamiento y su nombre dice cuál.
-- Commits en español, en imperativo, un cambio coherente por commit.
+- Toda comprobación «leer y luego escribir» debe seguir siendo correcta con dos ejecuciones simultáneas: token de concurrencia, índice único o reserva guardada **antes** del efecto externo, y el conflicto se traduce a 409 (nunca 500 ni doble efecto).
+- Todo texto de entrada que va a una columna con largo máximo se valida en la entidad con la misma constante que usa su configuración. La base en memoria no valida largos ni índices: que las pruebas pasen no lo demuestra.
+- Las fechas se guardan y se devuelven en UTC; la conversión es global (`AppDbContext.ConfigureConventions`), no por endpoint.
+- Un reporte sobre decisiones no puede depender solo del estado actual si una transición posterior puede borrar la decisión.
+- Commits en español, en imperativo, un cambio coherente por commit. Se comitea solo después de ver la suite en verde.
 
 ## Restricciones — lo que el agente NO puede hacer
 
@@ -65,3 +69,5 @@ Debe terminar con `Con error: 0`. Ejecútalo antes de dar por terminada cualquie
 ## Definición de terminado
 
 Compila sin errores, `dotnet test WhatAreWeEating.slnx` pasa, el README documenta cómo provocar lo nuevo y se cumplen los criterios de `docs/criterios-notificaciones-reportes.md`.
+
+Antes de dar por terminada una funcionalidad se prueba además contra SQL Server en contenedor, provocando: dos peticiones simultáneas sobre el mismo registro, dos procesos de fondo a la vez, entradas más largas que su columna y el historial completo de la máquina de estados antes de leer un reporte. Los criterios que escriba el agente no se usan hasta que el estudiante los revise.

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using WhatAreWeEating.Infrastructure.Conversores;
 using WhatAreWeEating.Core.Entities;
 using WhatAreWeEating.Recetas.Entities;
 
@@ -28,6 +29,9 @@ public class AppDbContext : DbContext
     public DbSet<Despensa> Despensas => Set<Despensa>();
     public DbSet<RecetaIngrediente> RecetaIngredientes => Set<RecetaIngrediente>();
     public DbSet<DespensaIngrediente> DespensaIngredientes => Set<DespensaIngrediente>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+        => configurationBuilder.Properties<DateTime>().HaveConversion<FechaUtcConverter>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

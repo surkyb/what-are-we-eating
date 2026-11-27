@@ -114,8 +114,11 @@ login() { curl -s $A/auth/login -H "$J" -d "{\"correo\":\"$1\",\"password\":\"$2
    curl -s $A/permisos/solicitudes -H "$J" -H "Authorization: Bearer $TA" -d '{"permiso":"directorio.consultar"}'   # 201 Pendiente; copie el "id" como <ID>
    curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/permisos/solicitudes/<ID>/aprobar -H "Authorization: Bearer $TAD"   # 200 Aplicada
    curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/permisos/solicitudes/<ID>/aprobar -H "Authorization: Bearer $TAD"   # 409: aprobar dos veces no está en la tabla
+   # Rechazar: la nueva solicitud usa el otro permiso (repetir directorio.consultar daría 409 porque Ana ya lo tiene)
+   curl -s $A/permisos/solicitudes -H "$J" -H "Authorization: Bearer $TA" -d '{"permiso":"recetas.consultar-preparables"}'   # 201 Pendiente; copie el nuevo "id" como <ID2>
+   curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/permisos/solicitudes/<ID2>/rechazar -H "$J" -H "Authorization: Bearer $TAD" -d '{"motivo":"no procede"}'   # 200 Rechazada
+   curl -s -o /dev/null -w "%{http_code}\n" -X POST $A/permisos/solicitudes/<ID2>/aprobar -H "Authorization: Bearer $TAD"   # 409: de Rechazada no se sale
    ```
-   Para rechazar: crea otra solicitud y usa `POST /permisos/solicitudes/<ID>/rechazar` con `{"motivo":"no procede"}` (200); aprobarla después da 409.
 6. **Módulo de negocio (recetas):** una operación válida y la transición prohibida `Borrador → Publicada`:
    ```bash
    CAT=$(curl -s $A/categorias -H "$J" -H "Authorization: Bearer $TAD" -d '{"nombre":"Sopas"}' | sed 's/.*"id":"\([^"]*\)".*/\1/')
@@ -246,7 +249,7 @@ encolados                                                        # el mismo núm
 
 - **Estados:** `Pendiente`, `Enviado`, `Fallido`. Cada correo guarda `Intentos`, `FechaCreacion`, `FechaUltimoIntento`, `FechaEnvio` y `UltimoError` (sin la contraseña SMTP).
 - **Máximo de intentos: 3** (`CorreoEnCola.MaxIntentos`). Un envío que falla suma un intento y deja el motivo; al tercer fallo el correo queda `Fallido` y ya no se reintenta ni se borra.
-- **Ejecutar el procesador** (proceso independiente, procesa los `Pendiente` y termina). Con `SMTP_*` completos en `.env`:
+- **Ejecutar el procesador** (proceso independiente, procesa los `Pendiente` y termina). Cada ejecución cuenta como un intento: si va a hacer la prueba de fallo de más abajo, no ejecute este comando antes, porque ese bloque ya lo llama. Con `SMTP_*` completos en `.env`:
   ```bash
   docker compose --profile correo run --rm --entrypoint dotnet mailworker WhatAreWeEating.MailWorker.dll
   ```

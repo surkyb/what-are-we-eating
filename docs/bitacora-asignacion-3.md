@@ -8,10 +8,12 @@ Programación III · ITLA · 2026-C-3. Punto auditado: tag `practica-5` (`7d0cf3
 
 Esa es la causa común de lo que sigue: los criterios salieron de la misma lectura del enunciado que el código, así que lo que el agente no imaginó al programar tampoco lo imaginó al escribir cómo comprobarlo.
 
-**Asignación 3** (sesión `c19d3219-fd39-4b07-82c1-962f46737c07`, 2026-11-26 y 27). Instrucciones, textuales:
+**Asignación 3** (sesión `c19d3219-fd39-4b07-82c1-962f46737c07`, 2026-11-26 al 28). Instrucciones, textuales:
 
 1. `no he subido la practica 5 que va primero que esta, toma eso en cuenta preparte para hacer etso cuando termine el tag y todo` (con el enunciado de la asignación pegado).
 2. `ya la subir, dale con esta practica`
+3. `esta todo  bien ya ? cumple con la rubeica?` — el agente revisó contra la rúbrica y señaló dos faltas en esta bitácora: H7 no reflejaba ningún cambio y no estaban los comandos para reproducir contra la aplicación.
+4. `Sí, corrige ambos` — se agregaron la regla de H7 en `AGENTS.md` y el anexo.
 
 El agente hizo la auditoría, las correcciones, las pruebas y este borrador. Levantó el tag en un proyecto Compose aparte (`a3audit`, puerto 5238, base nueva, secretos desechables, sin leer `.env`) y provocó los casos con peticiones HTTP, consultas SQL y un servidor SMTP de prueba que anota cada mensaje recibido.
 
@@ -31,7 +33,7 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 | H6 | Dos solicitudes iguales a la vez: notificación doble y luego 500 | Notificaciones | Media | RF-NOT-01, RD-07, N-01 | `251c8` |
 | H7 | `?estado=1` se acepta como filtro (sin corregir) | Cola de correos | Baja | RF-NOT-11, RD-07, C-05 | — |
 
-**Cómo reproducir en el código anterior:** cada hallazgo corregido tiene su archivo `tests/WhatAreWeEating.Tests/Hallazgo<N>…Tests.cs`. Basta situarse en el commit anterior a la corrección (`<commit>~1`), traer solo ese archivo (`git checkout <commit> -- tests/WhatAreWeEating.Tests/<archivo>`) y ejecutar `dotnet test WhatAreWeEating.slnx --filter Hallazgo<N>`.
+**Cómo reproducir en el código anterior:** cada hallazgo corregido tiene su archivo `tests/WhatAreWeEating.Tests/Hallazgo<N>…Tests.cs`. Basta situarse en el commit anterior a la corrección (`<commit>~1`), traer solo ese archivo (`git checkout <commit> -- tests/WhatAreWeEating.Tests/<archivo>`) y ejecutar `dotnet test WhatAreWeEating.slnx --filter Hallazgo<N>`. Para provocar cada caso contra la API y SQL Server, ver el [anexo](#anexo--reproducir-cada-hallazgo-contra-la-aplicación-levantada).
 
 ---
 
@@ -107,7 +109,7 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 - **Qué entregó el agente:** el endpoint usa `Enum.TryParse` e `IsDefined`. Ejecutado: `GET /admin/correos?estado=1` y `?estado=Pendiente,Enviado` responden **200** con los correos `Enviado`; `?estado=7` y `?estado=abc` sí dan 400.
 - **Por qué pasó:** revisión insuficiente. Solo se probaron nombres válidos y un texto inventado; `TryParse` también acepta números y listas separadas por comas.
 - **Por qué no se corrige:** solo afecta a un filtro de lectura del Administrador: no expone datos que no pueda ver, no cambia nada y no produce error. La corrección queda para después: comparar contra los tres nombres.
-- **Qué cambio:** queda registrado aquí; no se agregó un criterio que el tag no cumpliría.
+- **Qué cambio:** en `AGENTS.md`, la regla de validar los parámetros de valores cerrados contra la lista de nombres y probarlos con números y listas; la regla dice expresamente que este endpoint todavía no la cumple. No se agregó un criterio de aceptación porque el tag no lo cumpliría.
 
 ---
 
@@ -117,6 +119,7 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 - De las pruebas anteriores solo cambió un comentario en `CorreoColaTests.cs`; no se tocaron migraciones existentes ni `PoliciesCatalogo.cs`.
 - Seis frentes del README sobre volúmenes nuevos, con los valores de `.env.example` (`registro 201`, activación 200; sesión 200/200/401; Estándar 403; recuperación 200/200; permisos 200/409/200/409; receta 409/200/200) y un documento que se descargó igual tras `docker compose down` y volver a levantar.
 - Con el servidor de ejemplo, tres ejecuciones del procesador dejaron los 8 correos `Fallido` con 3 intentos.
+- 2026-11-28: los bloques del anexo, ejecutados tal como están escritos (con los valores de `.env.example`), reprodujeron H1 a H7 en `practica-5` (H1: 20 entregas; H2: 8 de 15 dobles y 23 notificaciones; H6: 8 de 8 duplicadas y un 500). Sobre la misma base, ya en la rama corregida, H1 a H6 no se reprodujeron (10 entregas; 15 de 15 con 200 y 409; 8 de 8 con 201 y 409) y H7 siguió igual.
 
 ---
 
@@ -128,3 +131,162 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 4. **Pedir «¿cumple la rúbrica?» no audita.** Para encontrar defectos hubo que ejecutar el sistema.
 
 Los cambios están en [AGENTS.md](../AGENTS.md) (convenciones y definición de terminado) y en [criterios-notificaciones-reportes.md](criterios-notificaciones-reportes.md) (N-20 a N-22, C-10, R-02, R-11, G-04, G-05 y «Cambios posteriores»).
+
+---
+
+## Anexo — Reproducir cada hallazgo contra la aplicación levantada
+
+En bash (Git Bash en Windows) con Docker Desktop; H1 necesita además Python 3. Los bloques se pegan **en orden y en la misma terminal**.
+
+Para ver los defectos, en un clon aparte: `git checkout practica-5`. Para comprobar que ya no ocurren: `git checkout asignacion-3` y repetir desde el primer bloque. Esta bitácora no existe en `practica-5`: hay que tenerla abierta antes de cambiar de versión. Se usa un proyecto Compose propio (`auditoria-a3`) para no tocar otros datos; el puerto 5228 debe estar libre.
+
+**Preparación** (con el `.env` copiado de `.env.example`, como dice el README):
+
+```bash
+export COMPOSE_PROJECT_NAME=auditoria-a3
+docker compose up -d --build
+A=http://localhost:5228; J="Content-Type: application/json"
+until [ "$(curl -s -o /dev/null -w '%{http_code}' $A/)" = 200 ]; do sleep 3; done
+T=$(mktemp -d)
+code() { curl -s -o /dev/null -w "%{http_code}" "$@"; }
+idd() { sed 's/^[^{]*{"id":"\([^"]*\)".*/\1/'; }
+sql() { docker compose exec -T db sqlcmd -C -S localhost -d WhatAreWeEating -h -1 -W -Q "SET NOCOUNT ON; $1"; }
+login() { curl -s $A/auth/login -H "$J" -d "{\"correo\":\"$1\",\"password\":\"$2\"}" | sed 's/.*"token":"\([^"]*\)".*/\1/'; }
+usuario() {   # registra y activa un usuario nuevo; deja su sesión en TU
+  local correo="aud$RANDOM$RANDOM@example.com" enlace
+  curl -s -o /dev/null $A/auth/registro -H "$J" -d "{\"nombre\":\"Auditor\",\"correo\":\"$correo\",\"password\":\"Clave12345\"}"
+  enlace=$(docker compose exec -T db sqlcmd -C -S localhost -d WhatAreWeEating -y 0 -Q "SELECT TOP 1 Cuerpo FROM CorreosEnCola WHERE Destinatario='$correo' ORDER BY FechaCreacion DESC" | grep -o 'token=[^[:space:]]*' | head -1 | tr -d '\r')
+  curl -s -o /dev/null "$A/auth/activar?$enlace"
+  TU=$(login "$correo" Clave12345)
+}
+TAD=$(login admin@whatareweeating.test Admin12345)
+ING=$(curl -s $A/ingredientes -H "$J" -H "Authorization: Bearer $TAD" -d '{"nombre":"Sal de auditoria","unidadBase":"g"}' | idd)
+categoria() { curl -s $A/categorias -H "$J" -H "Authorization: Bearer $TAD" -d "{\"nombre\":\"Auditoria $RANDOM\"}" | idd; }
+CAT=$(categoria)
+en_revision() {   # $1 = token del autor, $2 = categoría; deja el id en R
+  R=$(curl -s $A/recetas -H "$J" -H "Authorization: Bearer $1" -d "{\"nombre\":\"Sopa\",\"instrucciones\":\"Hervir\",\"categoriaId\":\"$2\",\"ingredientes\":[{\"ingredienteId\":\"$ING\",\"cantidad\":1,\"unidad\":\"g\"}]}" | idd)
+  curl -s -o /dev/null -X POST $A/recetas/$R/enviar-a-revision -H "Authorization: Bearer $1"
+}
+echo "Listo"
+```
+
+**H1 — dos procesadores a la vez.** Un SMTP de prueba que anota cada mensaje, 10 correos nuevos y dos MailWorker en paralelo.
+
+```bash
+python -u - > "$T/entregas.log" <<'PY' &
+import socketserver, time
+class H(socketserver.StreamRequestHandler):
+    def handle(self):
+        di = lambda t: self.wfile.write((t + "\r\n").encode())
+        di("220 prueba"); datos = False
+        for cruda in self.rfile:
+            linea = cruda.decode("latin-1").rstrip("\r\n")
+            if datos:
+                if linea == ".":
+                    datos = False; time.sleep(0.3); print("entrega"); di("250 ok")
+                continue
+            if linea.upper().startswith("DATA"): datos = True; di("354 adelante")
+            elif linea.upper().startswith("QUIT"): di("221 adios"); return
+            else: di("250 ok")
+socketserver.ThreadingTCPServer(("0.0.0.0", 2525), H).serve_forever()
+PY
+SMTP_PID=$!
+procesador() { docker compose --profile correo run --rm -T -e Smtp__Host=host.docker.internal -e Smtp__Port=2525 -e Smtp__EnableSsl=false --entrypoint dotnet mailworker WhatAreWeEating.MailWorker.dll 2>&1 | grep terminado; }
+docker compose --profile correo build mailworker > /dev/null 2>&1
+procesador                      # vacía lo que ya estuviera pendiente
+: > "$T/entregas.log"
+sql "INSERT INTO CorreosEnCola (Id,Destinatario,Asunto,Cuerpo,Estado,FechaCreacion,Intentos) SELECT TOP 10 NEWID(), CONCAT('h1-', ROW_NUMBER() OVER(ORDER BY (SELECT 1)), '@example.com'), 'H1', 'H1', 'Pendiente', SYSUTCDATETIME(), 0 FROM sys.objects"
+procesador & P1=$!; procesador & P2=$!; wait $P1 $P2
+echo "H1: $(grep -c entrega "$T/entregas.log") entregas para 10 correos"
+kill $SMTP_PID
+```
+
+- En `practica-5`: **20 entregas** (más de 10 basta para reproducirlo; si un contenedor arranca mucho después que el otro, repetir desde `: > "$T/entregas.log"`).
+- En `asignacion-3`: 10.
+
+**H2 — publicar y rechazar a la vez**, 15 veces con un autor nuevo.
+
+```bash
+usuario; AUTOR=$TU
+for i in $(seq 15); do
+  en_revision "$AUTOR" "$CAT"
+  code -X POST $A/recetas/$R/publicar -H "Authorization: Bearer $TAD" > "$T/p" &
+  P1=$!
+  code -X POST $A/recetas/$R/rechazar -H "$J" -H "Authorization: Bearer $TAD" -d '{"motivo":"falta sal"}' > "$T/r" &
+  P2=$!
+  wait $P1 $P2
+  echo "publicar=$(cat "$T/p") rechazar=$(cat "$T/r")"
+done | sort | uniq -c
+echo "H2: notificaciones del autor por 15 recetas: $(curl -s $A/notificaciones -H "Authorization: Bearer $AUTOR" | grep -o '"tipo":"Receta[A-Za-z]*"' | wc -l)"
+```
+
+- En `practica-5`: aparecen filas `publicar=200 rechazar=200` y el autor tiene **más de 15** notificaciones. Depende de que las dos peticiones se solapen: la proporción cambia entre ejecuciones (con este bloque, 8 de 15 el 28/11).
+- En `asignacion-3`: en cada intento, un 200 y un 409; exactamente 15 notificaciones.
+
+**H3 — el reporte tras retomar una receta rechazada.**
+
+```bash
+usuario; AUTOR=$TU; CAT3=$(categoria)
+fila() { echo "$1: $(curl -s $A/reportes/recetas-por-categoria -H "Authorization: Bearer $TAD" | grep -o "{\"categoriaId\":\"$CAT3\"[^}]*}" | grep -o '"publicadas".*[^}]')"; }
+paso() { curl -s -o /dev/null -X POST $A/recetas/$R/$1 -H "$J" -H "Authorization: Bearer $2" ${3:+-d "$3"}; }
+en_revision "$AUTOR" "$CAT3"
+paso rechazar "$TAD" '{"motivo":"sin-sal"}';  fila "tras rechazar"
+paso retomar "$AUTOR";                        fila "tras retomar"
+paso enviar-a-revision "$AUTOR"; paso publicar "$TAD"; fila "tras publicar"
+```
+
+- En `practica-5`: tras retomar, `rechazadas` es 0; tras publicar, `tasaAprobacion` es 1.
+- En `asignacion-3`: `rechazadas` sigue en 1; la tasa final es 0.5.
+
+**H4 — motivo de 600 caracteres.**
+
+```bash
+MOTIVO=$(printf 'x%.0s' $(seq 600))
+usuario; en_revision "$TU" "$CAT"
+echo "H4 receta: $(code -X POST $A/recetas/$R/rechazar -H "$J" -H "Authorization: Bearer $TAD" -d "{\"motivo\":\"$MOTIVO\"}")"
+S=$(curl -s $A/permisos/solicitudes -H "$J" -H "Authorization: Bearer $TU" -d '{"permiso":"directorio.consultar"}' | idd)
+echo "H4 permiso: $(code -X POST $A/permisos/solicitudes/$S/rechazar -H "$J" -H "Authorization: Bearer $TAD" -d "{\"motivo\":\"$MOTIVO\"}")"
+```
+
+- En `practica-5`: 500 y 500. En `asignacion-3`: 400 y 400.
+
+**H5 — fechas leídas de la base.** La primera notificación sin leer del Administrador, antes y después de marcarla.
+
+```bash
+N=$(curl -s "$A/notificaciones?soloNoLeidas=true" -H "Authorization: Bearer $TAD" | idd)
+echo "H5 al listar:        $(curl -s $A/notificaciones -H "Authorization: Bearer $TAD" | grep -o '"fechaCreacion":"[^"]*"' | head -1)"
+echo "H5 al marcar leída:  $(curl -s -X POST $A/notificaciones/$N/leer -H "Authorization: Bearer $TAD" | grep -o '"fechaLectura":"[^"]*"')"
+echo "H5 al volver a leer: $(curl -s $A/notificaciones -H "Authorization: Bearer $TAD" | grep -o "\"id\":\"$N\"[^}]*" | grep -o '"fechaLectura":"[^"]*"')"
+```
+
+- En `practica-5`: la primera y la tercera **no** terminan en `Z`; la segunda sí.
+- En `asignacion-3`: las tres terminan en `Z`.
+
+**H6 — la misma solicitud de permiso dos veces a la vez**, con 8 usuarios nuevos; después se aprueban las solicitudes de un usuario que quedó duplicado (o del último).
+
+```bash
+solicitar() { code $A/permisos/solicitudes -H "$J" -H "Authorization: Bearer $TU" -d '{"permiso":"directorio.consultar"}'; }
+DUP=""
+for i in $(seq 8); do
+  usuario
+  solicitar > "$T/a" & P1=$!; solicitar > "$T/b" & P2=$!; wait $P1 $P2
+  echo "H6 intento $i: $(cat "$T/a") $(cat "$T/b")"
+  if [ "$(cat "$T/a") $(cat "$T/b")" = "201 201" ]; then DUP=$TU; fi
+done
+for S in $(curl -s $A/permisos/solicitudes/mias -H "Authorization: Bearer ${DUP:-$TU}" | grep -o '{"id":"[^"]*"' | cut -d'"' -f4); do
+  echo "H6 aprobar: $(code -X POST $A/permisos/solicitudes/$S/aprobar -H "Authorization: Bearer $TAD")"
+done
+```
+
+- En `practica-5`: intentos con `201 201`; al aprobar, 200 y después **500**.
+- En `asignacion-3`: un 201 y un 409 en cada intento; una sola solicitud que aprobar (200).
+
+**H7 — filtro de estado (sin corregir, se reproduce en las dos versiones).**
+
+```bash
+for e in 1 Pendiente,Enviado 7 abc; do echo "H7 estado=$e: $(code "$A/admin/correos?estado=$e" -H "Authorization: Bearer $TAD")"; done
+```
+
+- Resultado en ambas: 200, 200, 400, 400.
+
+Al terminar: `docker compose --profile correo down` (sin `-v`).

@@ -53,6 +53,7 @@ Debe terminar con `Con error: 0`. Ejecútalo antes de dar por terminada cualquie
 - Todo texto de entrada que va a una columna con largo máximo se valida en la entidad con la misma constante que usa su configuración. La base en memoria no valida largos ni índices: que las pruebas pasen no lo demuestra.
 - Las fechas se guardan y se devuelven en UTC; la conversión es global (`AppDbContext.ConfigureConventions`), no por endpoint.
 - Un reporte sobre decisiones no puede depender solo del estado actual si una transición posterior puede borrar la decisión.
+- Un parámetro de valores cerrados (un estado, un tipo) se valida contra la lista de nombres permitidos y se prueba con números y listas separadas por comas: `Enum.TryParse` los acepta. `GET /admin/correos?estado=` todavía no cumple esta regla (hallazgo H7, sin corregir).
 - Commits en español, en imperativo, un cambio coherente por commit. Se comitea solo después de ver la suite en verde.
 
 ## Restricciones — lo que el agente NO puede hacer

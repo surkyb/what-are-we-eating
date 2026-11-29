@@ -15,6 +15,7 @@ Esa es la causa común de lo que sigue: los criterios salieron de la misma lectu
 3. Le pedí comprobar si el resultado cumplía la rúbrica. El agente señaló dos faltas en esta bitácora: H7 no reflejaba ningún cambio y no estaban los comandos para reproducir contra la aplicación.
 4. Le pedí corregir ambas faltas. Se agregaron la regla de H7 en `AGENTS.md` y el anexo.
 5. Le pedí corregir H7, que había quedado sin corregir (texto completo en la sección de H7).
+6. (29/11, sesión `87adffae-8a5b-413e-b317-4baa4be65840`) Le pedí cerrar la asignación: clasificar los hallazgos de una revisión final antes de modificar nada y corregir solo los indispensables, cada uno reproducido, con prueba y commit propio, dejando registrados los diferidos. Con la clasificación delante, aprobé corregir solo dos: la prueba de H1 y la autoría de la bitácora y los criterios (ver «Cierre»).
 
 El agente hizo la auditoría, las correcciones y las pruebas, y redactó el texto de esta bitácora. Levantó el tag en un proyecto Compose aparte (`a3audit`, puerto 5238, base nueva, secretos desechables, sin leer `.env`) y provocó los casos con peticiones HTTP, consultas SQL y un servidor SMTP de prueba que anota cada mensaje recibido.
 
@@ -34,7 +35,7 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 | H6 | Dos solicitudes iguales a la vez: notificación doble y luego 500 | Notificaciones | Media | RF-NOT-01, RD-07, N-01 | `251c8` |
 | H7 | `?estado=1` se acepta como filtro | Cola de correos | Baja | RF-NOT-11, RD-07, C-05 | `4c63e` |
 
-**Cómo reproducir en el código anterior:** cada hallazgo corregido tiene su archivo `tests/WhatAreWeEating.Tests/Hallazgo<N>…Tests.cs`. Basta situarse en el commit anterior a la corrección (`<commit>~1`), traer solo ese archivo (`git checkout <commit> -- tests/WhatAreWeEating.Tests/<archivo>`) y ejecutar `dotnet test WhatAreWeEating.slnx --filter Hallazgo<N>`. H7 necesita además el `.csproj` de pruebas (ver su sección). Para provocar cada caso contra la API y SQL Server, ver el [anexo](#anexo--reproducir-cada-hallazgo-contra-la-aplicación-levantada).
+**Cómo reproducir en el código anterior:** cada hallazgo corregido tiene su archivo `tests/WhatAreWeEating.Tests/Hallazgo<N>…Tests.cs`. Basta situarse en el commit anterior a la corrección (`<commit>~1`), traer solo ese archivo (`git checkout <commit> -- tests/WhatAreWeEating.Tests/<archivo>`) y ejecutar `dotnet test WhatAreWeEating.slnx --filter Hallazgo<N>`. H7 necesita además el `.csproj` de pruebas (ver su sección). H1 tiene un segundo archivo, el refuerzo del cierre, que se comprueba de otra forma (ver su sección). Para provocar cada caso contra la API y SQL Server, ver el [anexo](#anexo--reproducir-cada-hallazgo-contra-la-aplicación-levantada).
 
 ---
 
@@ -47,6 +48,8 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 - **Comprobado después:** mismo caso contra SQL Server: cada procesador `Enviados=5, Omitidos=5`; **10 entregas para 10 destinatarios**; una tercera ejecución, `Enviados=0`. La prueba daba `Expected: 1, Actual: 2` antes del cambio.
 - **Límite que queda:** si el proceso muere después de que el servidor SMTP acepte el correo y antes de guardar `Enviado`, se reenviará al vencer la reserva. SMTP no permite garantizar lo contrario.
 - **Qué cambio:** criterio **C-10** (dos MailWorker a la vez, contando entregas) y en `AGENTS.md` la regla de reservar antes del efecto externo.
+- **Refuerzo de la prueba (cierre, instrucción 6):** la revisión final mostró que, al quitar el token de concurrencia de `ReservadoHasta`, **las 130 pruebas seguían pasando**: la prueba de `cea37` arranca el segundo procesador cuando la reserva del primero ya está guardada. El agente agregó `Hallazgo1ReservaSimultaneaTests.cs`, en la que el segundo reserva y queda enviando justo antes de que el primero guarde. Sin el token falla (`Expected: 1, Actual: 2`); con el código intacto pasó 5 de 5 veces; suite: 131. No cambia el código de la aplicación. Commit `549dc`.
+- **Pendiente: un orden que la corrección no cubre** (ver «Cierre»).
 
 ## H2 — Publicar y rechazar a la vez se aceptan las dos · Alta
 
@@ -145,6 +148,49 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 - 2026-11-28: los bloques del anexo, ejecutados tal como están escritos (con los valores de `.env.example`), reprodujeron H1 a H7 en `practica-5` (H1: 20 entregas; H2: 8 de 15 dobles y 23 notificaciones; H6: 8 de 8 duplicadas y un 500). Sobre la misma base, ya en la rama corregida, H1 a H6 no se reprodujeron (10 entregas; 15 de 15 con 200 y 409; 8 de 8 con 201 y 409) y H7, todavía sin corregir ese día, siguió igual.
 - 2026-11-29, tras corregir H7: suite de 130 pruebas, `Con error: 0`, y compilación sin advertencias. Los resultados de H7 están en su sección. El bloque H7 del anexo, tal como está escrito, dio 200 en los cinco valores no permitidos en `practica-5` y 400 en la versión corregida. Ese día no se repitieron H1 a H6 contra la aplicación.
 - 2026-11-29, seis frentes con H7 incluido (`07ae7`), en un clon limpio, con volúmenes nuevos y los valores de `.env.example`; comandos del README ejecutados en un script que completa el token, el código y los identificadores: registro 201 y activación 200 con el token leído de la cola; sesión 200/200/401; Estándar 403; recuperación y restablecimiento 200, y entra con la contraseña nueva; permisos 201/200/409 y 201/200/409; receta 409/200/200. Un documento seguía listado y se descargó idéntico tras `docker compose down` (sin `-v`) y volver a levantar, y la usuaria de prueba pudo iniciar sesión. 23 controles, ningún fallo.
+- 2026-11-29, cierre: después de `549dc`, suite de 131 pruebas, `Con error: 0`. El cierre no cambia ningún archivo de `src/` respecto de `07ae7`, la versión de los seis frentes anteriores. La prueba nueva la ejecutó el agente; «Mi verificación» se refiere a las 130 anteriores.
+
+---
+
+## Cierre (2026-11-29)
+
+Antes de entregar, el agente hizo una revisión final de solo diagnóstico, sobre `07ae7`, y reportó 16 hallazgos: 2 altos, 9 medios y 5 bajos. No es una revisión independiente: la hizo el mismo agente que corrigió. Los números `F` son los de esa revisión; no son los `H` de esta auditoría. Con la clasificación delante se aprobó corregir solo los dos altos.
+
+| Revisión | Qué era | Corrección | Commit |
+| :--- | :--- | :--- | :--- |
+| F1 | La prueba de H1 no fallaba al quitar el token de concurrencia | Prueba nueva (ver H1) | `549dc` |
+| F2 | Los criterios decían estar escritos antes de delegar, y la bitácora tenía frases en primera persona sin confirmar | Documentación: autoría y revisión según lo que consta. No lleva prueba | `2824e` |
+
+### Pendiente de decisión: la cola puede reenviar si el otro procesador ya terminó · Alta
+
+- **Qué se detectó:** al escribir la prueba de F1, después de aprobada la clasificación. El primer procesador lee el correo; antes de que guarde su reserva, el segundo lo reserva, lo envía y **termina**, dejando `ReservadoHasta` vacío otra vez. Como ese es el único token de concurrencia, el primero guarda su reserva sin conflicto y envía de nuevo (RF-NOT-12).
+- **Evidencia:** en una copia desechable, con el código intacto y el `CorreoProcessor` real sobre la base en memoria: `Expected: 1, Actual: 2`. **No se reprodujo contra SQL Server**; las 3 rondas de 20 correos con dos MailWorker de la revisión final dieron 20 entregas únicas.
+- **Alcance:** requiere que, entre la lectura y el guardado de un procesador, el otro complete todo su envío. Por análisis, si el envío del otro falla en vez de salir bien, además se perdería un intento en el contador.
+- **Estado:** **sin corregir**. Cambia código de la aplicación y lo aprobado para F1 era solo la prueba. Propuesta sin probar: hacer también tokens de concurrencia `Estado` e `Intentos`, con su migración y su prueba de regresión.
+- **Por tanto,** lo comprobado de H1 cubre dos procesadores que se solapan mientras uno envía o antes de que cualquiera termine; no garantiza el envío único en todos los órdenes posibles.
+
+### Hallazgos diferidos
+
+Se difieren por la regla de la instrucción 6: en este cierre solo se corrigen los de gravedad alta que afecten el alcance o supongan un riesgo importante. Diferido no significa que esté resuelto.
+
+| # | Gravedad | Qué pasa (confirmado en la revisión final) | Motivo para diferirlo |
+| :--- | :--- | :--- | :--- |
+| F3 | Media | Aprobar la misma solicitud dos veces a la vez: 200 y **500** en 12 de 15 intentos (RD-07) | Quedó una sola notificación y no se dañó el estado |
+| F4 | Media | Pedir un permiso mientras se aprueba puede dejar una pendiente sobrante; aprobarla da **500** | Depende del momento exacto; la pendiente se puede rechazar |
+| F5 | Media | Dos `PUT` simultáneos en la despensa de un usuario sin despensa: 200 y **500** en 10 de 15 | Módulo de recetas, fuera de esta asignación |
+| F6 | Media | Crear una receta con `"ingredientes":[null]` da **500** | Módulo de recetas |
+| F7 | Media | Una cantidad de 100000000 da **500** en recetas y despensa | Módulo de recetas |
+| F8 | Media | La cantidad 0.001 se acepta y se guarda como 0.00 | Módulo de recetas; afecta la precisión de esos datos |
+| F9 | Baja | Un envío exitoso no suma en `Intentos` (RF-NOT-11) | No cambia el envío ni el máximo de reintentos |
+| F10 | Media | Con `Smtp__From` mal formado el procesador sale con código 0 y gasta intentos | Requiere mala configuración. Riesgo: los correos pueden quedar `Fallido` y la API no permite reencolarlos |
+| F11 | Media | El registro acepta direcciones como `x<otra@dominio>`, y un correo a esa dirección se entrega a `otra@dominio` | Validación del registro, fuera de esta asignación. Conviene atenderlo: permite escribir a un buzón ajeno |
+| F12 | Media | Varias reglas (permisos HTTP de `/admin/correos`, validación de fechas, límite final del reporte de recetas, entre otras) se pueden romper sin que falle ninguna prueba | En la aplicación se comportaron bien |
+| F13 | Baja | Los errores de lectura de la petición no usan `MensajeResponse` (regla de `AGENTS.md`) | Solo afecta la forma de la respuesta |
+| F14 | Baja | 23 pruebas de la Práctica 4 no marcan las tres fases | No cambia lo que prueban. Se corrigió la frase del README que decía que todas las tenían |
+| F15 | Baja | El README y el anexo de esta bitácora contienen las contraseñas de ejemplo, y la restricción 1 de `AGENTS.md` no admite excepciones | Son datos de ejemplo. La regla no se cambió |
+| F16 | Baja | Por la migración de la Práctica 5, las recetas que ya existían toman como fecha de creación la de la migración (visto en el código, no ejecutado) | Solo afecta bases con datos anteriores; no se editan migraciones existentes |
+
+Límite aparte, también observado: si el servidor SMTP recibe el mensaje y no confirma, el reintento lo entrega otra vez.
 
 ---
 

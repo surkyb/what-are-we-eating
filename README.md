@@ -265,7 +265,7 @@ encolados                                                        # el mismo núm
   curl -s "$A/admin/correos?estado=Fallido"   -H "Authorization: Bearer $TAD"   # Intentos 3, Estado Fallido
   curl -s -o /dev/null -w "%{http_code}\n" $A/admin/correos -H "Authorization: Bearer $TN"   # 403 para un Estándar
   ```
-- **Dos procesadores a la vez:** antes de enviar, cada procesador reserva el correo (`ReservadoHasta`) y solo quien guarda la reserva lo envía; el otro lo reporta como `Omitido`. Si un procesador se cae a mitad de un envío, el correo vuelve a intentarse cuando la reserva vence (5 minutos).
+- **Dos procesadores a la vez:** antes de enviar, cada procesador reserva el correo (`ReservadoHasta`) y solo quien guarda la reserva lo envía; el otro lo reporta como `Omitido`. Si un procesador se cae a mitad de un envío, el correo vuelve a intentarse cuando la reserva vence (5 minutos). **Límite conocido, sin corregir:** si un procesador completa todo su envío entre la lectura y la reserva del otro, el segundo puede reenviarlo (ver «Cierre» en la [bitácora](docs/bitacora-asignacion-3.md)).
 - **Sin duplicados (RF-NOT-12):** con un SMTP que responde, ejecutar el procesador dos veces seguidas envía cada correo una sola vez; la segunda corrida reporta `Enviados=0` y `FechaEnvio` no cambia. Para probarlo sin una cuenta real (Docker Desktop): abra el [Servidor SMTP de prueba local](#servidor-smtp-de-prueba-local) cambiando en su primera línea `[Net.IPAddress]::Loopback` por `[Net.IPAddress]::Any` (así lo alcanza el contenedor), genere una notificación con el correo activo y ejecute dos veces:
   ```bash
   docker compose --profile correo run --rm -e Smtp__Host=host.docker.internal -e Smtp__Port=2525 -e Smtp__EnableSsl=false --entrypoint dotnet mailworker WhatAreWeEating.MailWorker.dll
@@ -509,7 +509,7 @@ Las pruebas (xUnit) ejercitan el Core, la máquina de estados de Receta y los se
 dotnet test WhatAreWeEating.slnx
 ```
 
-Resultado esperado: todas las pruebas superadas y `Con error: 0`. Las pruebas son independientes entre sí (cada una arma sus propios datos) y pasan en cualquier orden. Cada una lleva las tres fases `// Preparar`, `// Actuar` y `// Verificar`, verifica un solo comportamiento y su nombre dice cuál.
+Resultado esperado: todas las pruebas superadas y `Con error: 0`. Las pruebas son independientes entre sí (cada una arma sus propios datos) y pasan en cualquier orden. Las pruebas de la Práctica 5 y de la auditoría marcan las tres fases `// Preparar`, `// Actuar` y `// Verificar`.
 
 **Máquina de estados de Receta** (`tests/WhatAreWeEating.Tests/RecetaTransicionesTests.cs`, solo la entidad `Receta`, sin base de datos):
 
@@ -522,7 +522,7 @@ Resultado esperado: todas las pruebas superadas y `Con error: 0`. Las pruebas so
 
 **Integración de recetas con Gestión de permisos** (`RecetasConPermisosIntegracionTests.cs`): usa `PermisoService` y `RecetaService` reales, sin dobles y sin la API. Comprueba las dos caras de la operación `ListarPreparablesAsync`: se rechaza sin solicitar el permiso, con la solicitud pendiente, tras rechazarla y cuando el permiso se aprobó a otro usuario; y se permite (devuelve la receta) después de que un Administrador aprueba la solicitud.
 
-**Pruebas de regresión de la auditoría** (`Hallazgo1…Tests.cs` a `Hallazgo7…Tests.cs`): una por cada hallazgo corregido (H1 a H7); se ejecutan con el mismo comando. Cada una falla sobre el código anterior a su commit. La de H7 ejecuta el manejador real de `GET /admin/correos`, sin servidor ni base de datos; por eso el proyecto de pruebas referencia al de la API. El detalle está en [docs/bitacora-asignacion-3.md](docs/bitacora-asignacion-3.md).
+**Pruebas de regresión de la auditoría** (`Hallazgo1…Tests.cs` a `Hallazgo7…Tests.cs`): una por cada hallazgo corregido (H1 a H7); se ejecutan con el mismo comando. Cada una falla sobre el código anterior a su commit. H1 tiene además `Hallazgo1ReservaSimultaneaTests.cs`, que falla si se quita el token de concurrencia de `ReservadoHasta`. La de H7 ejecuta el manejador real de `GET /admin/correos`, sin servidor ni base de datos; por eso el proyecto de pruebas referencia al de la API. El detalle está en [docs/bitacora-asignacion-3.md](docs/bitacora-asignacion-3.md).
 
 ## Defectos
 

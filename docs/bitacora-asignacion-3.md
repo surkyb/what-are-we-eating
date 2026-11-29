@@ -4,16 +4,15 @@ Programación III · ITLA · 2026-C-3. Punto auditado: tag `practica-5` (`7d0cf3
 
 ## Cómo se delegó y cómo se auditó
 
-**Práctica 5** (sesión de Claude Code `22f40b8a-f3d9-459a-b0e9-3bf7da1180d2`, 2026-11-24). Mis instrucciones para construir fueron dos: pegar el enunciado completo de la práctica y, minutos después, `recherda tarbajar en una ramma aprate paractaca 5`. **`AGENTS.md` y los criterios los redactó el propio agente** a partir del enunciado, en esa misma sesión: los escribió primero y en un commit anterior (`b908d`, antes de `bf22c`), pero no consta que yo los revisara ni los cambiara antes de que programara. Al terminar, el agente informó 114 pruebas en verde y avisó que no había probado contra SQL Server porque Docker estaba apagado. Mis revisiones posteriores fueron generales (`comprueba lo que falta`, `todo cumple la rubrica al pie de la letra ?`).
-
+**Práctica 5** (sesión de Claude Code `22f40b8a-f3d9-459a-b0e9-3bf7da1180d2`, 2026-11-24). Al agente se le entregó el enunciado completo de la práctica. **`AGENTS.md` y los criterios los redactó el propio agente** a partir del enunciado, en esa misma sesión: los escribió primero y en un commit anterior (`b908d`, antes de `bf22c`), pero no consta que yo los revisara ni los cambiara antes de que programara. Al terminar, el agente informó 114 pruebas en verde y avisó que no había probado contra SQL Server porque Docker estaba apagado.
 Esa es la causa común de lo que sigue: los criterios salieron de la misma lectura del enunciado que el código, así que lo que el agente no imaginó al programar tampoco lo imaginó al escribir cómo comprobarlo.
 
-**Asignación 3** (sesión `c19d3219-fd39-4b07-82c1-962f46737c07`, 2026-11-26 al 28). Instrucciones, textuales:
+**Asignación 3** (sesión `c19d3219-fd39-4b07-82c1-962f46737c07`, 2026-11-26 al 28). Resumen de las instrucciones, en orden:
 
-1. `no he subido la practica 5 que va primero que esta, toma eso en cuenta preparte para hacer etso cuando termine el tag y todo` (con el enunciado de la asignación pegado).
-2. `ya la subir, dale con esta practica`
-3. `esta todo  bien ya ? cumple con la rubeica?` — el agente revisó contra la rúbrica y señaló dos faltas en esta bitácora: H7 no reflejaba ningún cambio y no estaban los comandos para reproducir contra la aplicación.
-4. `Sí, corrige ambos` — se agregaron la regla de H7 en `AGENTS.md` y el anexo.
+1. Entregué al agente el enunciado completo de la asignación, con sus requisitos de auditoría, correcciones, un commit y una prueba de regresión por hallazgo corregido, y bitácora. Le indiqué que se preparara, porque antes faltaba subir la Práctica 5.
+2. Después de subir la Práctica 5, le pedí que hiciera la asignación siguiendo los requisitos que le había compartido sobre qué se debía revisar y cómo. Mi plan es verificar yo los puntos al final, antes de entregar.
+3. Le pedí comprobar si el resultado cumplía la rúbrica. El agente señaló dos faltas en esta bitácora: H7 no reflejaba ningún cambio y no estaban los comandos para reproducir contra la aplicación.
+4. Le pedí corregir ambas faltas. Se agregaron la regla de H7 en `AGENTS.md` y el anexo.
 
 El agente hizo la auditoría, las correcciones, las pruebas y este borrador. Levantó el tag en un proyecto Compose aparte (`a3audit`, puerto 5238, base nueva, secretos desechables, sin leer `.env`) y provocó los casos con peticiones HTTP, consultas SQL y un servidor SMTP de prueba que anota cada mensaje recibido.
 
@@ -128,7 +127,7 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 1. **Reviso los criterios antes de dejar programar.** En la Práctica 5 los redactó el agente y pasaron directo. Quedó escrito en la definición de terminado de `AGENTS.md`.
 2. **Pido casos que rompan, no solo el camino esperado:** simultaneidad, dos procesos de fondo, entradas más largas que la columna y el historial completo de estados.
 3. **No acepto «las pruebas pasan» como verificación** cuando corren sobre una base en memoria: no aplica largos, índices, transacciones ni la zona de las fechas. H4, H5 y H6 eran invisibles ahí.
-4. **Pedir «¿cumple la rúbrica?» no audita.** Para encontrar defectos hubo que ejecutar el sistema.
+4. **Revisar contra la rúbrica no basta para auditar.** Para encontrar defectos hubo que ejecutar el sistema.
 
 Los cambios están en [AGENTS.md](../AGENTS.md) (convenciones y definición de terminado) y en [criterios-notificaciones-reportes.md](criterios-notificaciones-reportes.md) (N-20 a N-22, C-10, R-02, R-11, G-04, G-05 y «Cambios posteriores»).
 

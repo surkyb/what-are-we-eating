@@ -22,6 +22,14 @@ El agente hizo la auditoría, las correcciones y las pruebas, y redactó el text
 
 **Mi verificación (29/11):** en un clon aparte ejecuté la prueba de cada hallazgo, de H1 a H7, sobre el código anterior a su corrección, y todas fallaron. En la rama corregida ejecuté por separado las de H1 a H4, H6 y H7, y pasaron. Después ejecuté la suite completa, que incluye H5: pasaron las 130 pruebas. Esta verificación fue con las pruebas automáticas; no reproduje los casos contra la aplicación levantada.
 
+**Mi verificación del cierre (29/11):** en otro clon, en `4332e`, con los comandos que me indicó el agente:
+
+- Con el código anterior a `9ebab`, las dos pruebas de `Hallazgo1IntentoAjeno` fallaron (`Expected: 1, Actual: 2`); en la rama corregida, las dos pasaron.
+- Quité el token de concurrencia de `ReservadoHasta`, comprobé el cambio con `git diff` y la prueba `Hallazgo1ReservaSimultanea` falló (`Expected: 1, Actual: 2`).
+- Restauré el código, `git status` quedó limpio y la suite completa pasó: 133 pruebas, 0 con error.
+
+También fue con las pruebas automáticas sobre la base en memoria. No quité por separado los tokens de `Estado` e `Intentos`, ni repetí las comprobaciones contra SQL Server, con los MailWorker o de los seis frentes.
+
 Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9999-12-31` se detectó y corrigió antes del tag `practica-5` (`476b2`).
 
 ## Resumen
@@ -159,7 +167,7 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 - 2026-11-29, cierre: después de `549dc`, suite de 131 pruebas, `Con error: 0`. Hasta ese punto no había cambiado ningún archivo de `src/` respecto de `07ae7`.
 - 2026-11-29, tras `9ebab`, que sí cambia `src/`: suite de 133 pruebas, `Con error: 0`, y compilación sin advertencias.
 - 2026-11-29, seis frentes repetidos en `9ebab`, en un clon limpio, con volúmenes nuevos y los valores de `.env.example`, con el mismo script: 23 controles, ningún fallo, incluido el documento que sigue disponible tras `docker compose down` (sin `-v`) y volver a levantar.
-- Las pruebas agregadas en el cierre las ejecutó el agente; «Mi verificación» se refiere a las 130 anteriores.
+- Los resultados de esta sección son ejecuciones del agente. Lo que verifiqué está al principio, en «Mi verificación» y «Mi verificación del cierre».
 
 ---
 

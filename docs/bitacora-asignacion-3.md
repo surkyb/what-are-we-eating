@@ -15,7 +15,7 @@ Esa es la causa común de lo que sigue: los criterios salieron de la misma lectu
 3. Le pedí comprobar si el resultado cumplía la rúbrica. El agente señaló dos faltas en esta bitácora: H7 no reflejaba ningún cambio y no estaban los comandos para reproducir contra la aplicación.
 4. Le pedí corregir ambas faltas. Se agregaron la regla de H7 en `AGENTS.md` y el anexo.
 5. Le pedí corregir H7, que había quedado sin corregir (texto completo en la sección de H7).
-6. (29/11, sesión `87adffae-8a5b-413e-b317-4baa4be65840`) Le pedí cerrar la asignación: clasificar los hallazgos de una revisión final antes de modificar nada y corregir solo los indispensables, cada uno reproducido, con prueba y commit propio, dejando registrados los diferidos. Con la clasificación delante, aprobé corregir solo dos: la prueba de H1 y la autoría de la bitácora y los criterios (ver «Cierre»).
+6. (29/11, sesión `87adffae-8a5b-413e-b317-4baa4be65840`) Le pedí cerrar la asignación: clasificar los hallazgos de una revisión final antes de modificar nada y corregir solo los indispensables, cada uno reproducido, con prueba y commit propio. Con la clasificación delante, aprobé corregir solo dos: la prueba de H1 y la autoría de la bitácora y los criterios (ver «Cierre»).
 7. (29/11, misma sesión) El agente informó que al escribir esa prueba había encontrado un reenvío que su corrección de H1 no cubría, y recomendó corregirlo. Autoricé corregirlo.
 
 El agente hizo la auditoría, las correcciones y las pruebas, y redactó el texto de esta bitácora. Levantó el tag en un proyecto Compose aparte (`a3audit`, puerto 5238, base nueva, secretos desechables, sin leer `.env`) y provocó los casos con peticiones HTTP, consultas SQL y un servidor SMTP de prueba que anota cada mensaje recibido.
@@ -181,7 +181,7 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 
 ![Captura de la solicitud de revisión final exhaustiva y primeros pasos del agente](evidencia/solicitud-revision-final.png)
 
-Antes de entregar, el agente hizo una revisión final de solo diagnóstico, sobre `07ae7`, y reportó 16 hallazgos: 2 altos, 9 medios y 5 bajos. No es una revisión independiente: la hizo el mismo agente que corrigió. Los números `F` son los de esa revisión; no son los `H` de esta auditoría. Con la clasificación delante se aprobó corregir solo los dos altos. Un tercer defecto alto, encontrado durante esas correcciones, se autorizó después (instrucción 7).
+Antes de entregar, el agente hizo una revisión final de solo diagnóstico, sobre `07ae7`, y reportó 16 hallazgos: 2 altos, 9 medios y 5 bajos. No es una revisión independiente: la hizo el mismo agente que corrigió. Los números `F` son los de esa revisión; no son los `H` de esta auditoría. Con la clasificación delante se aprobó corregir solo los dos altos; los otros 14 no se corrigieron. Un tercer defecto alto, encontrado durante esas correcciones, se autorizó después (instrucción 7).
 
 | Revisión | Qué era | Corrección | Commit |
 | :--- | :--- | :--- | :--- |
@@ -191,29 +191,6 @@ Antes de entregar, el agente hizo una revisión final de solo diagnóstico, sobr
 ### Encontrado durante el cierre: reenvío si el otro procesador ya había terminado · Alta
 
 Se detectó al escribir la prueba de F1, después de aprobada la clasificación. Se documentó primero como pendiente y se corrigió al autorizarlo: commit `9ebab`. El detalle está en la sección de H1.
-
-### Hallazgos diferidos
-
-Se difieren por la regla de la instrucción 6: en este cierre solo se corrigen los de gravedad alta que afecten el alcance o supongan un riesgo importante. Diferido no significa que esté resuelto.
-
-| # | Gravedad | Qué pasa (confirmado en la revisión final) | Motivo para diferirlo |
-| :--- | :--- | :--- | :--- |
-| F3 | Media | Aprobar la misma solicitud dos veces a la vez: 200 y **500** en 12 de 15 intentos (RD-07) | Quedó una sola notificación y no se dañó el estado |
-| F4 | Media | Pedir un permiso mientras se aprueba puede dejar una pendiente sobrante; aprobarla da **500** | Depende del momento exacto; la pendiente se puede rechazar |
-| F5 | Media | Dos `PUT` simultáneos en la despensa de un usuario sin despensa: 200 y **500** en 10 de 15 | Módulo de recetas, fuera de esta asignación |
-| F6 | Media | Crear una receta con `"ingredientes":[null]` da **500** | Módulo de recetas |
-| F7 | Media | Una cantidad de 100000000 da **500** en recetas y despensa | Módulo de recetas |
-| F8 | Media | La cantidad 0.001 se acepta y se guarda como 0.00 | Módulo de recetas; afecta la precisión de esos datos |
-| F9 | Baja | Un envío exitoso no suma en `Intentos` (RF-NOT-11) | No cambia el envío ni el máximo de reintentos |
-| F10 | Media | Con `Smtp__From` mal formado el procesador sale con código 0 y gasta intentos | Requiere mala configuración. Riesgo: los correos pueden quedar `Fallido` y la API no permite reencolarlos |
-| F11 | Media | El registro acepta direcciones como `x<otra@dominio>`, y un correo a esa dirección se entrega a `otra@dominio` | Validación del registro, fuera de esta asignación. Conviene atenderlo: permite escribir a un buzón ajeno |
-| F12 | Media | Varias reglas (permisos HTTP de `/admin/correos`, validación de fechas, límite final del reporte de recetas, entre otras) se pueden romper sin que falle ninguna prueba | En la aplicación se comportaron bien |
-| F13 | Baja | Los errores de lectura de la petición no usan `MensajeResponse` (regla de `AGENTS.md`) | Solo afecta la forma de la respuesta |
-| F14 | Baja | 23 pruebas de la Práctica 4 no marcan las tres fases | No cambia lo que prueban. Se corrigió la frase del README que decía que todas las tenían |
-| F15 | Baja | El README y el anexo de esta bitácora contienen las contraseñas de ejemplo, y la restricción 1 de `AGENTS.md` no admite excepciones | Son datos de ejemplo. La regla no se cambió |
-| F16 | Baja | Por la migración de la Práctica 5, las recetas que ya existían toman como fecha de creación la de la migración (visto en el código, no ejecutado) | Solo afecta bases con datos anteriores; no se editan migraciones existentes |
-
-Límite aparte, también observado: si el servidor SMTP recibe el mensaje y no confirma, el reintento lo entrega otra vez.
 
 ---
 

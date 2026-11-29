@@ -50,6 +50,7 @@ Debe terminar con `Con error: 0`. Ejecútalo antes de dar por terminada cualquie
 - Las reglas de las entidades (transiciones, condiciones) viven en la entidad, no en los endpoints.
 - Cada prueba nueva lleva `// Preparar`, `// Actuar`, `// Verificar`, comprueba un solo comportamiento y su nombre dice cuál.
 - Toda comprobación «leer y luego escribir» debe seguir siendo correcta con dos ejecuciones simultáneas: token de concurrencia, índice único o reserva guardada **antes** del efecto externo, y el conflicto se traduce a 409 (nunca 500 ni doble efecto).
+- Un token de concurrencia solo sirve si cambia con cada escritura que otro haya podido hacer: un campo que vuelve a su valor anterior (una reserva que se libera) no detecta nada. Se prueba también el orden en que la otra ejecución termina por completo entre la lectura y el guardado, y cada token tiene una prueba que falla si se quita.
 - Todo texto de entrada que va a una columna con largo máximo se valida en la entidad con la misma constante que usa su configuración. La base en memoria no valida largos ni índices: que las pruebas pasen no lo demuestra.
 - Las fechas se guardan y se devuelven en UTC; la conversión es global (`AppDbContext.ConfigureConventions`), no por endpoint.
 - Un reporte sobre decisiones no puede depender solo del estado actual si una transición posterior puede borrar la decisión.

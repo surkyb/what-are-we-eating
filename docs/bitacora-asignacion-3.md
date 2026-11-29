@@ -16,6 +16,7 @@ Esa es la causa común de lo que sigue: los criterios salieron de la misma lectu
 4. Le pedí corregir ambas faltas. Se agregaron la regla de H7 en `AGENTS.md` y el anexo.
 5. Le pedí corregir H7, que había quedado sin corregir (texto completo en la sección de H7).
 6. (29/11, sesión `87adffae-8a5b-413e-b317-4baa4be65840`) Le pedí cerrar la asignación: clasificar los hallazgos de una revisión final antes de modificar nada y corregir solo los indispensables, cada uno reproducido, con prueba y commit propio, dejando registrados los diferidos. Con la clasificación delante, aprobé corregir solo dos: la prueba de H1 y la autoría de la bitácora y los criterios (ver «Cierre»).
+7. (29/11, misma sesión) El agente informó que al escribir esa prueba había encontrado un reenvío que su corrección de H1 no cubría, y recomendó corregirlo. Autoricé corregirlo.
 
 El agente hizo la auditoría, las correcciones y las pruebas, y redactó el texto de esta bitácora. Levantó el tag en un proyecto Compose aparte (`a3audit`, puerto 5238, base nueva, secretos desechables, sin leer `.env`) y provocó los casos con peticiones HTTP, consultas SQL y un servidor SMTP de prueba que anota cada mensaje recibido.
 
@@ -27,7 +28,7 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 
 | # | Hallazgo | Área | Gravedad | Criterio o requisito | Commit |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| H1 | Dos procesadores a la vez envían cada correo dos veces | Cola de correos | Alta | RF-NOT-12, C-07 | `cea37` |
+| H1 | Dos procesadores a la vez envían cada correo dos veces | Cola de correos | Alta | RF-NOT-12, C-07 | `cea37`, `9ebab` |
 | H2 | Publicar y rechazar a la vez se aceptan las dos | Notificaciones | Alta | RF-NOT-03, N-07, N-08 | `42e97` |
 | H3 | El reporte olvida un rechazo cuando el autor retoma | Reportes | Media | RF-REP-02, R-02 (criterio incompleto) | `6c309` |
 | H4 | Motivo de rechazo largo da error 500 | Notificaciones (rechazos) | Media | RD-07, RF-NOT-02 y 03 | `32bde` |
@@ -35,7 +36,7 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 | H6 | Dos solicitudes iguales a la vez: notificación doble y luego 500 | Notificaciones | Media | RF-NOT-01, RD-07, N-01 | `251c8` |
 | H7 | `?estado=1` se acepta como filtro | Cola de correos | Baja | RF-NOT-11, RD-07, C-05 | `4c63e` |
 
-**Cómo reproducir en el código anterior:** cada hallazgo corregido tiene su archivo `tests/WhatAreWeEating.Tests/Hallazgo<N>…Tests.cs`. Basta situarse en el commit anterior a la corrección (`<commit>~1`), traer solo ese archivo (`git checkout <commit> -- tests/WhatAreWeEating.Tests/<archivo>`) y ejecutar `dotnet test WhatAreWeEating.slnx --filter Hallazgo<N>`. H7 necesita además el `.csproj` de pruebas (ver su sección). H1 tiene un segundo archivo, el refuerzo del cierre, que se comprueba de otra forma (ver su sección). Para provocar cada caso contra la API y SQL Server, ver el [anexo](#anexo--reproducir-cada-hallazgo-contra-la-aplicación-levantada).
+**Cómo reproducir en el código anterior:** cada hallazgo corregido tiene su archivo `tests/WhatAreWeEating.Tests/Hallazgo<N>…Tests.cs`. Basta situarse en el commit anterior a la corrección (`<commit>~1`), traer solo ese archivo (`git checkout <commit> -- tests/WhatAreWeEating.Tests/<archivo>`) y ejecutar `dotnet test WhatAreWeEating.slnx --filter Hallazgo<N>`. H7 necesita además el `.csproj` de pruebas (ver su sección). H1 tiene otros dos archivos, agregados en el cierre, que se comprueban de otra forma (ver su sección). Para provocar cada caso contra la API y SQL Server, ver el [anexo](#anexo--reproducir-cada-hallazgo-contra-la-aplicación-levantada).
 
 ---
 
@@ -49,7 +50,14 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 - **Límite que queda:** si el proceso muere después de que el servidor SMTP acepte el correo y antes de guardar `Enviado`, se reenviará al vencer la reserva. SMTP no permite garantizar lo contrario.
 - **Qué cambio:** criterio **C-10** (dos MailWorker a la vez, contando entregas) y en `AGENTS.md` la regla de reservar antes del efecto externo.
 - **Refuerzo de la prueba (cierre, instrucción 6):** la revisión final mostró que, al quitar el token de concurrencia de `ReservadoHasta`, **las 130 pruebas seguían pasando**: la prueba de `cea37` arranca el segundo procesador cuando la reserva del primero ya está guardada. El agente agregó `Hallazgo1ReservaSimultaneaTests.cs`, en la que el segundo reserva y queda enviando justo antes de que el primero guarde. Sin el token falla (`Expected: 1, Actual: 2`); con el código intacto pasó 5 de 5 veces; suite: 131. No cambia el código de la aplicación. Commit `549dc`.
-- **Pendiente: un orden que la corrección no cubre** (ver «Cierre»).
+- **Segunda corrección: un orden que `cea37` no cubría (instrucción 7).**
+  - *Qué fallaba:* el primer procesador lee el correo; antes de que guarde su reserva, el segundo lo reserva, intenta enviarlo y **termina**, dejando `ReservadoHasta` vacío, como estaba. Era el único token de concurrencia, así que el primero reservaba sin conflicto y volvía a llamar al servidor de correo, tanto si el otro había enviado como si había fallado (RF-NOT-12).
+  - *Por qué pasó:* el agente eligió como único token un campo que vuelve a su valor anterior, y ni C-10 ni sus pruebas recorrían el orden en que el otro procesador termina antes de la reserva. Las 3 rondas de 20 correos con dos MailWorker no lo mostraron.
+  - *Reproducido antes del cambio* (`84efd`), con el `CorreoProcessor` real: las dos pruebas nuevas dieron `Expected: 1, Actual: 2` en la base en memoria y también contra **SQL Server** (las mismas pruebas apuntando a la base del contenedor, en una copia desechable).
+  - *Corrección:* el agente. `Estado` e `Intentos` pasan a ser también tokens de concurrencia: un envío cambia el estado y un fallo cambia los intentos. Migración `ConcurrenciaEnEstadoEIntentosDeCorreo`, sin cambios de esquema. Commit `9ebab`.
+  - *Prueba:* `Hallazgo1IntentoAjenoTerminadoTests.cs`, una para el envío del otro y otra para su fallo. Al quitar un token cada vez, falla la prueba que le corresponde: `Estado`, la del envío; `Intentos`, la del fallo; `ReservadoHasta`, la de `549dc`. Para ver el fallo anterior: situarse en `9ebab~1`, traer solo ese archivo desde `9ebab` y ejecutar `dotnet test WhatAreWeEating.slnx --filter Hallazgo1IntentoAjeno`.
+  - *Comprobado después:* suite de 133, sin advertencias al compilar; las dos pruebas pasan contra SQL Server, sobre la misma base, tras aplicarse la migración al arrancar; con dos MailWorker, 3 rondas de 20 correos dieron 20 entregas para 20 destinatarios y una ejecución posterior envió 0; con el puerto cerrado, `Intentos` 1, 2 y 3, `Fallido`, y la cuarta ejecución no lo tocó.
+  - *Qué cambia:* criterio **C-12** y una regla en `AGENTS.md` sobre qué campos sirven como token.
 
 ## H2 — Publicar y rechazar a la vez se aceptan las dos · Alta
 
@@ -148,26 +156,25 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 - 2026-11-28: los bloques del anexo, ejecutados tal como están escritos (con los valores de `.env.example`), reprodujeron H1 a H7 en `practica-5` (H1: 20 entregas; H2: 8 de 15 dobles y 23 notificaciones; H6: 8 de 8 duplicadas y un 500). Sobre la misma base, ya en la rama corregida, H1 a H6 no se reprodujeron (10 entregas; 15 de 15 con 200 y 409; 8 de 8 con 201 y 409) y H7, todavía sin corregir ese día, siguió igual.
 - 2026-11-29, tras corregir H7: suite de 130 pruebas, `Con error: 0`, y compilación sin advertencias. Los resultados de H7 están en su sección. El bloque H7 del anexo, tal como está escrito, dio 200 en los cinco valores no permitidos en `practica-5` y 400 en la versión corregida. Ese día no se repitieron H1 a H6 contra la aplicación.
 - 2026-11-29, seis frentes con H7 incluido (`07ae7`), en un clon limpio, con volúmenes nuevos y los valores de `.env.example`; comandos del README ejecutados en un script que completa el token, el código y los identificadores: registro 201 y activación 200 con el token leído de la cola; sesión 200/200/401; Estándar 403; recuperación y restablecimiento 200, y entra con la contraseña nueva; permisos 201/200/409 y 201/200/409; receta 409/200/200. Un documento seguía listado y se descargó idéntico tras `docker compose down` (sin `-v`) y volver a levantar, y la usuaria de prueba pudo iniciar sesión. 23 controles, ningún fallo.
-- 2026-11-29, cierre: después de `549dc`, suite de 131 pruebas, `Con error: 0`. El cierre no cambia ningún archivo de `src/` respecto de `07ae7`, la versión de los seis frentes anteriores. La prueba nueva la ejecutó el agente; «Mi verificación» se refiere a las 130 anteriores.
+- 2026-11-29, cierre: después de `549dc`, suite de 131 pruebas, `Con error: 0`. Hasta ese punto no había cambiado ningún archivo de `src/` respecto de `07ae7`.
+- 2026-11-29, tras `9ebab`, que sí cambia `src/`: suite de 133 pruebas, `Con error: 0`, y compilación sin advertencias.
+- 2026-11-29, seis frentes repetidos en `9ebab`, en un clon limpio, con volúmenes nuevos y los valores de `.env.example`, con el mismo script: 23 controles, ningún fallo, incluido el documento que sigue disponible tras `docker compose down` (sin `-v`) y volver a levantar.
+- Las pruebas agregadas en el cierre las ejecutó el agente; «Mi verificación» se refiere a las 130 anteriores.
 
 ---
 
 ## Cierre (2026-11-29)
 
-Antes de entregar, el agente hizo una revisión final de solo diagnóstico, sobre `07ae7`, y reportó 16 hallazgos: 2 altos, 9 medios y 5 bajos. No es una revisión independiente: la hizo el mismo agente que corrigió. Los números `F` son los de esa revisión; no son los `H` de esta auditoría. Con la clasificación delante se aprobó corregir solo los dos altos.
+Antes de entregar, el agente hizo una revisión final de solo diagnóstico, sobre `07ae7`, y reportó 16 hallazgos: 2 altos, 9 medios y 5 bajos. No es una revisión independiente: la hizo el mismo agente que corrigió. Los números `F` son los de esa revisión; no son los `H` de esta auditoría. Con la clasificación delante se aprobó corregir solo los dos altos. Un tercer defecto alto, encontrado durante esas correcciones, se autorizó después (instrucción 7).
 
 | Revisión | Qué era | Corrección | Commit |
 | :--- | :--- | :--- | :--- |
 | F1 | La prueba de H1 no fallaba al quitar el token de concurrencia | Prueba nueva (ver H1) | `549dc` |
 | F2 | Los criterios decían estar escritos antes de delegar, y la bitácora tenía frases en primera persona sin confirmar | Documentación: autoría y revisión según lo que consta. No lleva prueba | `2824e` |
 
-### Pendiente de decisión: la cola puede reenviar si el otro procesador ya terminó · Alta
+### Encontrado durante el cierre: reenvío si el otro procesador ya había terminado · Alta
 
-- **Qué se detectó:** al escribir la prueba de F1, después de aprobada la clasificación. El primer procesador lee el correo; antes de que guarde su reserva, el segundo lo reserva, lo envía y **termina**, dejando `ReservadoHasta` vacío otra vez. Como ese es el único token de concurrencia, el primero guarda su reserva sin conflicto y envía de nuevo (RF-NOT-12).
-- **Evidencia:** en una copia desechable, con el código intacto y el `CorreoProcessor` real sobre la base en memoria: `Expected: 1, Actual: 2`. **No se reprodujo contra SQL Server**; las 3 rondas de 20 correos con dos MailWorker de la revisión final dieron 20 entregas únicas.
-- **Alcance:** requiere que, entre la lectura y el guardado de un procesador, el otro complete todo su envío. Por análisis, si el envío del otro falla en vez de salir bien, además se perdería un intento en el contador.
-- **Estado:** **sin corregir**. Cambia código de la aplicación y lo aprobado para F1 era solo la prueba. Propuesta sin probar: hacer también tokens de concurrencia `Estado` e `Intentos`, con su migración y su prueba de regresión.
-- **Por tanto,** lo comprobado de H1 cubre dos procesadores que se solapan mientras uno envía o antes de que cualquiera termine; no garantiza el envío único en todos los órdenes posibles.
+Se detectó al escribir la prueba de F1, después de aprobada la clasificación. Se documentó primero como pendiente y se corrigió al autorizarlo: commit `9ebab`. El detalle está en la sección de H1.
 
 ### Hallazgos diferidos
 

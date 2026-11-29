@@ -56,6 +56,7 @@ Cada criterio se puede comprobar sin preguntar a nadie: se indica el requisito q
 | C-09 | RF-NOT-13 | **Cuando** falta una variable `Smtp__*`. **Entonces** el worker termina con código 2 y el mensaje nombra la variable sin mostrar su valor. | Ejecutar el worker sin la variable. |
 | C-10 | RF-NOT-12 | **Dado** 10 correos `Pendiente`. **Cuando** dos MailWorker se ejecutan **a la vez**. **Entonces** el servidor SMTP recibe exactamente 10 mensajes. | Dos ejecuciones en paralelo contra un SMTP de prueba que cuente entregas. |
 | C-11 | RF-NOT-11, RD-07 | **Cuando** un Administrador llama `GET /admin/correos?estado=` con un valor que no es `Pendiente`, `Enviado` ni `Fallido` (un número como `0` o `1`, un texto como `abc` o una lista como `Pendiente,Enviado`). **Entonces** responde **400** con un mensaje que nombra los valores permitidos. Los tres nombres (sin distinguir mayúsculas) y la consulta sin filtro responden 200. | Códigos HTTP y contenido de cada respuesta. |
+| C-12 | RF-NOT-12 | **Dado** un correo `Pendiente` que un procesador ya leyó. **Cuando**, antes de que guarde su reserva, otro lo reserva y termina su intento (lo envía o falla). **Entonces** el primero no llama al servidor de correo. | Pruebas que ejecutan al segundo procesador completo entre la lectura y la reserva del primero, una por cada resultado, también contra SQL Server. |
 
 ## C. Reportes
 
@@ -89,4 +90,4 @@ La versión con la que se programó es la del primer commit de este archivo. Des
 
 - **R-02:** se precisó que las recetas `Archivada` cuentan como `publicadas`. La versión original no lo decía y el código no las contaba.
 - **N-18, R-10 y G-01 a G-03:** se completaron las referencias a RF-NOT / RF-REP. Sus condiciones no cambiaron.
-- **Asignación 3 (auditoría):** se agregaron N-20 (H2), N-21 (H6), N-22 (H4), C-10 (H1), R-11 (H3), G-04 (H5), G-05 y, al corregir H7, C-11, y se corrigió R-02: decir que el cálculo «usa el estado actual» permitía que un rechazo desapareciera del reporte (H3). Detalle en [bitacora-asignacion-3.md](bitacora-asignacion-3.md).
+- **Asignación 3 (auditoría):** se agregaron N-20 (H2), N-21 (H6), N-22 (H4), C-10 (H1), R-11 (H3), G-04 (H5), G-05, al corregir H7, C-11 y, al completar H1 en el cierre, C-12; y se corrigió R-02: decir que el cálculo «usa el estado actual» permitía que un rechazo desapareciera del reporte (H3). Detalle en [bitacora-asignacion-3.md](bitacora-asignacion-3.md).

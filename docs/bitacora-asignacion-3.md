@@ -25,8 +25,8 @@ El agente hizo la auditoría, las correcciones y las pruebas, y redactó el text
 **Mi verificación del cierre (29/11):** en otro clon, en `4332e`, con los comandos que me indicó el agente:
 
 - Con el código anterior a `9ebab`, las dos pruebas de `Hallazgo1IntentoAjeno` fallaron (`Expected: 1, Actual: 2`); en la rama corregida, las dos pasaron.
-- Quité el token de concurrencia de `ReservadoHasta`, comprobé el cambio con `git diff` y la prueba `Hallazgo1ReservaSimultanea` falló (`Expected: 1, Actual: 2`).
-- Restauré el código, `git status` quedó limpio y la suite completa pasó: 133 pruebas, 0 con error.
+- Quité el token de concurrencia de `ReservadoHasta`, comprobé el cambio con `git diff` y la prueba `Hallazgo1ReservaSimultanea` falló (`Expected: 1, Actual: 2`). La salida mostró el mensaje «la reserva venció y otro procesador lo tomó»; en esta comprobación, el segundo envío se produjo porque retiré el token de concurrencia, no porque esperara a que venciera una reserva.
+- Restauré el código con `git checkout -- src`; `git status --short` no mostró cambios y la suite completa pasó: 133 pruebas, 0 con error.
 
 También fue con las pruebas automáticas sobre la base en memoria. No quité por separado los tokens de `Estado` e `Intentos`, ni repetí las comprobaciones contra SQL Server, con los MailWorker o de los seis frentes.
 
@@ -53,7 +53,7 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 - **Qué se pidió:** RF-NOT-12 («un correo enviado no se vuelve a enviar»). El criterio C-07 lo concretó como «**cuando** el worker corre dos veces **seguidas**».
 - **Qué entregó el agente:** `CorreoProcessor` leía los pendientes, **enviaba** y solo después marcaba `Enviado` con una actualización condicionada, comentada «para no pisar a otra instancia». Protegía la marca, no el envío. Ejecutado: 10 correos `Pendiente` y dos contenedores MailWorker en paralelo. Salida: los dos informaron `Enviados=10, Fallidos=0, Omitidos=0`; el SMTP de prueba recibió **20 mensajes para 10 destinatarios**.
 - **Por qué pasó:** criterio incompleto. C-07 solo pedía ejecuciones seguidas, que el código sí cumple. Además, la prueba de la cola declaraba que el camino de envío exitoso no se podía probar en la base en memoria (usaba `ExecuteUpdate`), así que no tenía ninguna prueba automática. El comentario sobre «otra instancia» daba por resuelto el caso, y no hay registro de que en la Práctica 5 se ejecutara con dos procesadores.
-- **Corrección:** el agente (instrucción 2). Cada correo se reserva **antes** de enviarlo: columna `ReservadoHasta`, que es token de concurrencia, con vencimiento de 5 minutos. Migración `ReservaDeCorreos`. Commit `cea37`.
+- **Corrección:** el agente, como parte de la solicitud común de atender los hallazgos identificados y acompañar las correcciones con pruebas de regresión (instrucción 2; no hubo una instrucción técnica individual para H1). Cada correo se reserva **antes** de enviarlo: columna `ReservadoHasta`, que es token de concurrencia, con vencimiento de 5 minutos. Migración `ReservaDeCorreos`. Commit `cea37`.
 - **Comprobado después:** mismo caso contra SQL Server: cada procesador `Enviados=5, Omitidos=5`; **10 entregas para 10 destinatarios**; una tercera ejecución, `Enviados=0`. La prueba daba `Expected: 1, Actual: 2` antes del cambio.
 - **Límite que queda:** si el proceso muere después de que el servidor SMTP acepte el correo y antes de guardar `Enviado`, se reenviará al vencer la reserva. SMTP no permite garantizar lo contrario.
 - **Qué cambio:** criterio **C-10** (dos MailWorker a la vez, contando entregas) y en `AGENTS.md` la regla de reservar antes del efecto externo.
@@ -72,7 +72,7 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 - **Qué se pidió:** RF-NOT-03; criterios N-07 (el autor recibe publicada o rechazada) y N-08 (una transición prohibida no notifica).
 - **Qué entregó el agente:** las notificaciones de una receta se guardaban junto con el cambio de estado, pero `Receta` no tenía control de concurrencia (las solicitudes de permiso sí, con `RowVersion`). Ejecutado: 15 recetas `EnRevision`, con `publicar` y `rechazar` en paralelo. **15 de 15 respondieron 200 las dos**; el autor recibió `RecetaPublicada` y `RecetaRechazada`, y la fila quedó `Rechazada`.
 - **Por qué pasó:** criterio ausente. Ningún criterio hablaba de dos peticiones simultáneas. Las pruebas ejecutan una operación detrás de otra.
-- **Corrección:** el agente (instrucción 2). `Estado` es token de concurrencia y el conflicto se devuelve como 409. Migración `ConcurrenciaEnEstadoDeReceta` (sin cambios de esquema: registra el modelo). Commit `42e97`.
+- **Corrección:** el agente, como parte de la solicitud común de corrección de los hallazgos (instrucción 2). `Estado` es token de concurrencia y el conflicto se devuelve como 409. Migración `ConcurrenciaEnEstadoDeReceta` (sin cambios de esquema: registra el modelo). Commit `42e97`.
 - **Comprobado después:** 15 de 15 con un 200, un **409** y **exactamente una** notificación nueva. La prueba daba `Expected: TransicionNoPermitida, Actual: Ok` antes del cambio.
 - **Qué falló durante la corrección:** la primera prueba exigía que quedara una sola notificación y siguió en rojo con la corrección puesta: la base en memoria no tiene transacciones y deja insertada la notificación antes de detectar el conflicto. Además, el agente había encadenado el commit de forma que se hizo con esa prueba en rojo. No reescribió el historial: apartó ese commit en la rama local `descartada/h2-prueba-en-rojo`, rehízo el H2 desde el commit del H1, cambió la prueba para exigir el rechazo de la segunda decisión y comprobó la atomicidad contra SQL Server.
 - **Qué cambio:** criterio **N-20**; en `AGENTS.md`, la regla de concurrencia, «se comitea solo después de ver la suite en verde» y la prueba contra SQL Server.
@@ -90,7 +90,7 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 
   Una categoría con un rechazo terminaba mostrando 100 % de aprobación, y el mismo rango de fechas daba respuestas distintas según lo que hiciera el autor.
 - **Por qué pasó:** **el criterio, redactado por el agente, estaba incompleto y después legitimó el defecto.** Al detectar en la Práctica 5 que las archivadas no contaban, se corrigió ese caso y se escribió en R-02 que «el cálculo usa el estado actual», sin recorrer las demás transiciones que borran una decisión. Los datos de las pruebas fijaban el estado directamente, sin historial.
-- **Corrección:** el agente (instrucción 2). `MotivoRechazo` solo se escribe al rechazar y no se borra al retomar, así que cuenta como rechazada toda receta en `Rechazada` o con motivo. No requiere migración y vale para los datos ya guardados. Commit `6c309`.
+- **Corrección:** el agente, como parte de la solicitud común de corrección de los hallazgos (instrucción 2). `MotivoRechazo` solo se escribe al rechazar y no se borra al retomar, así que cuenta como rechazada toda receta en `Rechazada` o con motivo. No requiere migración y vale para los datos ya guardados. Commit `6c309`.
 - **Comprobado después:** el mismo recorrido mantiene `rechazadas = 1` y termina en `publicadas = 1`, `tasaAprobacion = 0.5`. La prueba daba `Expected: (1, 1, 0.5), Actual: (1, 0, 1)` antes.
 - **Límite que queda:** varios rechazos de una misma receta cuentan una vez. Contar cada decisión pediría guardar un historial.
 - **Qué cambio:** **R-02** corregido y criterio **R-11**; regla de reportes sobre decisiones en `AGENTS.md`.
@@ -100,7 +100,7 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 - **Qué se pidió:** RF-NOT-02 y 03 (rechazar notifica con el motivo) y RD-07. N-04 y N-07 solo usaban motivos cortos.
 - **Qué entregó el agente:** las columnas del motivo admiten 500 caracteres (`b5f52` en permisos, `afbf0` en recetas, ambas anteriores a la Práctica 5) y nada validaba el largo. En la Práctica 5 el agente enganchó las notificaciones a esas dos operaciones sin probar sus límites. Ejecutado: rechazar con 600 caracteres, en recetas y en permisos. Las dos: **500** «Ha ocurrido un error inesperado».
 - **Por qué pasó:** criterio ausente sobre entradas fuera de rango, y pruebas sobre una base en memoria, que no valida largos.
-- **Corrección:** el agente (instrucción 2). La regla va en las dos entidades (el defecto estaba repetido), con la misma constante que usa la columna, y se devuelve 400. Commit `32bde`.
+- **Corrección:** el agente, como parte de la solicitud común de corrección de los hallazgos (instrucción 2). La regla va en las dos entidades (el defecto estaba repetido), con la misma constante que usa la columna, y se devuelve 400. Commit `32bde`.
 - **Comprobado después:** las dos rutas responden **400** «El motivo del rechazo admite como máximo 500 caracteres». Las dos pruebas daban `Expected: (False, …), Actual: (True, Rechazada)` antes.
 - **Qué cambio:** criterio **N-22** y la regla de largos en `AGENTS.md`.
 
@@ -109,7 +109,7 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 - **Qué se pidió:** RD-11. Los criterios no mencionaban la zona horaria.
 - **Qué entregó el agente:** guardaba en UTC, pero al leer de SQL Server la marca se perdía. Ejecutado sobre la misma notificación: `GET /notificaciones` devolvía `"fechaCreacion": "2026-11-27T12:50:59.5704447"`; la respuesta de `POST …/leer` traía `"fechaLectura": "…59.6314702Z"` y el `GET` siguiente, esa misma fecha **sin `Z`**. Un cliente interpreta sin `Z` como hora local: en República Dominicana, 4 horas de diferencia.
 - **Por qué pasó:** criterio ausente. La base en memoria conserva la marca que se le dio, así que ninguna prueba podía verlo, y no hay registro de que en la Práctica 5 se compararan dos respuestas de la API.
-- **Corrección:** el agente (instrucción 2). Conversión global en `AppDbContext.ConfigureConventions`, no por endpoint: cubre también la cola, las solicitudes y los documentos. No cambia el esquema. Cambio visible para los clientes: las fechas leídas ahora terminan en `Z` (mismo formato ISO 8601). Commit `270ef`.
+- **Corrección:** el agente, como parte de la solicitud común de corrección de los hallazgos (instrucción 2). Conversión global en `AppDbContext.ConfigureConventions`, no por endpoint: cubre también la cola, las solicitudes y los documentos. No cambia el esquema. Cambio visible para los clientes: las fechas leídas ahora terminan en `Z` (mismo formato ISO 8601). Commit `270ef`.
 - **Comprobado después:** crear, listar, marcar leída y `GET /admin/correos` devuelven `Z`; los reportes por mes siguen respondiendo en SQL Server. La prueba daba `Expected: Utc, Actual: Unspecified` antes.
 - **Qué cambio:** criterio **G-04** y la regla de fechas en `AGENTS.md`.
 
@@ -118,7 +118,7 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 - **Qué se pidió:** RF-NOT-01; N-01 pide que cada Administrador reciba **una** notificación por solicitud.
 - **Qué entregó el agente:** la regla de «no duplicar» era una consulta previa (código de la Práctica 2, `b5f52`) y la Práctica 5 le añadió el aviso a los Administradores. Ejecutado: el mismo usuario envía dos veces a la vez `POST /permisos/solicitudes`. **8 de 8 intentos respondieron 201 las dos**, dejando dos pendientes y avisando dos veces. Al aprobar la primera, 200; al aprobar la segunda, **500**.
 - **Por qué pasó:** criterio ausente sobre simultaneidad. La prueba de duplicados envía las solicitudes una después de otra.
-- **Corrección:** el agente (instrucción 2). Índice único filtrado (una pendiente por usuario y permiso) y el rechazo de la base se traduce a 409; como no se guarda, tampoco quedan sus notificaciones. La migración `SolicitudPendienteUnica` primero rechaza con un motivo explícito las pendientes sobrantes que ya existieran, sin borrar filas; sin ese paso no podría crear el índice. Commit `251c8`.
+- **Corrección:** el agente, como parte de la solicitud común de corrección de los hallazgos (instrucción 2). Índice único filtrado (una pendiente por usuario y permiso) y el rechazo de la base se traduce a 409; como no se guarda, tampoco quedan sus notificaciones. La migración `SolicitudPendienteUnica` primero rechaza con un motivo explícito las pendientes sobrantes que ya existieran, sin borrar filas; sin ese paso no podría crear el índice. Commit `251c8`.
 - **Comprobado después:** la migración se aplicó sobre la base de auditoría, que tenía duplicados (17 solicitudes anuladas) y la API arrancó. En paralelo: **201 y 409**; 0 de 8 con dos 201. Las dos pruebas fallaban antes (el índice no existía; la excepción de la base llegaba sin traducir).
 - **Alcance de las pruebas:** la base en memoria no aplica índices; una prueba verifica que el modelo lo declara y otra que el servicio traduce el rechazo. El comportamiento completo se comprobó en SQL Server.
 - **Qué cambio:** criterios **N-21** y **G-05**; regla de concurrencia en `AGENTS.md`.
@@ -147,9 +147,9 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
   >
   > No hagas push ni crees tags. Al terminar, explícame en palabras sencillas qué cambió y cómo puedo verificarlo yo.
 
-  Evidencia de la sesión: la captura muestra el comienzo de la instrucción (el resto está plegado), y al agente revisando si el defecto se repetía, reproduciendo H7 y preparando la prueba.
+**Evidencia de la sesión: instrucción para corregir H7 y primeros pasos del agente.**
 
-  ![Sesión de Claude Code: instrucción de corregir H7 y primeros pasos del agente](evidencia/instruccion-correccion-h7.png)
+![Captura de la instrucción para corregir H7 y la reproducción inicial del defecto](evidencia/instruccion-correccion-h7.png)
 
 - **Si se repetía:** se revisaron los usos de `Enum.TryParse`, `Parse` e `IsDefined`. El rol en `/admin/usuarios/{id}/rol` ya se compara contra los nombres. `TryGetRol` usa `TryParse` sobre el rol de un JWT que firma el propio servidor, no sobre una entrada libre; es parte de la autenticación y no se tocó.
 - **Prueba:** `Hallazgo7FiltroEstadoCorreoTests.cs`, cinco casos (`0`, `1`, `2`, `Pendiente,Enviado`, `Pendiente,Fallido`). Ejecuta el manejador real del endpoint sin levantar el servidor; no prueba la autenticación. Para ello el proyecto de pruebas referencia al de la API (sin paquetes NuGet nuevos). Sobre el código anterior, los cinco daban `Expected: 400, Actual: 200`; con la corrección pasan.
@@ -177,11 +177,11 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 
 ## Cierre (2026-11-29)
 
+**Evidencia de la sesión: solicitud de revisión final y primeros pasos del agente.**
+
+![Captura de la solicitud de revisión final exhaustiva y primeros pasos del agente](evidencia/solicitud-revision-final.png)
+
 Antes de entregar, el agente hizo una revisión final de solo diagnóstico, sobre `07ae7`, y reportó 16 hallazgos: 2 altos, 9 medios y 5 bajos. No es una revisión independiente: la hizo el mismo agente que corrigió. Los números `F` son los de esa revisión; no son los `H` de esta auditoría. Con la clasificación delante se aprobó corregir solo los dos altos. Un tercer defecto alto, encontrado durante esas correcciones, se autorizó después (instrucción 7).
-
-La revisión la pedí yo. La captura muestra el comienzo de esa solicitud (el resto está plegado) y los primeros pasos del agente.
-
-![Sesión de Claude Code: solicitud de la revisión final y primeros pasos del agente](evidencia/solicitud-revision-final.png)
 
 | Revisión | Qué era | Corrección | Commit |
 | :--- | :--- | :--- | :--- |
@@ -387,3 +387,9 @@ for e in 0 1 2 Pendiente,Enviado Pendiente,Fallido 7 abc Enviado; do echo "H7 es
 - En `asignacion-3`: 400 en todos menos `Enviado`, que responde 200.
 
 Al terminar: `docker compose --profile correo down` (sin `-v`).
+
+---
+
+## Nota final
+
+Esta bitácora se escribió con ayuda del agente: redactó el texto y trabajó su dicción y presentación.

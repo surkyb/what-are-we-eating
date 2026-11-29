@@ -147,6 +147,10 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
   >
   > No hagas push ni crees tags. Al terminar, explícame en palabras sencillas qué cambió y cómo puedo verificarlo yo.
 
+  Evidencia de la sesión: la captura muestra el comienzo de la instrucción (el resto está plegado), y al agente revisando si el defecto se repetía, reproduciendo H7 y preparando la prueba.
+
+  ![Sesión de Claude Code: instrucción de corregir H7 y primeros pasos del agente](evidencia/instruccion-correccion-h7.png)
+
 - **Si se repetía:** se revisaron los usos de `Enum.TryParse`, `Parse` e `IsDefined`. El rol en `/admin/usuarios/{id}/rol` ya se compara contra los nombres. `TryGetRol` usa `TryParse` sobre el rol de un JWT que firma el propio servidor, no sobre una entrada libre; es parte de la autenticación y no se tocó.
 - **Prueba:** `Hallazgo7FiltroEstadoCorreoTests.cs`, cinco casos (`0`, `1`, `2`, `Pendiente,Enviado`, `Pendiente,Fallido`). Ejecuta el manejador real del endpoint sin levantar el servidor; no prueba la autenticación. Para ello el proyecto de pruebas referencia al de la API (sin paquetes NuGet nuevos). Sobre el código anterior, los cinco daban `Expected: 400, Actual: 200`; con la corrección pasan.
 - **Para reproducir la prueba en el commit anterior** hay que traer dos archivos, porque sin la referencia nueva no compila: `git checkout 4c63e -- tests/WhatAreWeEating.Tests/Hallazgo7FiltroEstadoCorreoTests.cs tests/WhatAreWeEating.Tests/WhatAreWeEating.Tests.csproj`
@@ -174,6 +178,10 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 ## Cierre (2026-11-29)
 
 Antes de entregar, el agente hizo una revisión final de solo diagnóstico, sobre `07ae7`, y reportó 16 hallazgos: 2 altos, 9 medios y 5 bajos. No es una revisión independiente: la hizo el mismo agente que corrigió. Los números `F` son los de esa revisión; no son los `H` de esta auditoría. Con la clasificación delante se aprobó corregir solo los dos altos. Un tercer defecto alto, encontrado durante esas correcciones, se autorizó después (instrucción 7).
+
+La revisión la pedí yo. La captura muestra el comienzo de esa solicitud (el resto está plegado) y los primeros pasos del agente.
+
+![Sesión de Claude Code: solicitud de la revisión final y primeros pasos del agente](evidencia/solicitud-revision-final.png)
 
 | Revisión | Qué era | Corrección | Commit |
 | :--- | :--- | :--- | :--- |

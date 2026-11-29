@@ -5,14 +5,16 @@ Programación III · ITLA · 2026-C-3. Punto auditado: tag `practica-5` (`7d0cf3
 ## Cómo se delegó y cómo se auditó
 
 **Práctica 5** (sesión de Claude Code `22f40b8a-f3d9-459a-b0e9-3bf7da1180d2`, 2026-11-24). Al agente se le entregó el enunciado completo de la práctica. **`AGENTS.md` y los criterios los redactó el propio agente** a partir del enunciado, en esa misma sesión: los escribió primero y en un commit anterior (`b908d`, antes de `bf22c`), pero no consta que yo los revisara ni los cambiara antes de que programara. Al terminar, el agente informó 114 pruebas en verde y avisó que no había probado contra SQL Server porque Docker estaba apagado.
+
 Esa es la causa común de lo que sigue: los criterios salieron de la misma lectura del enunciado que el código, así que lo que el agente no imaginó al programar tampoco lo imaginó al escribir cómo comprobarlo.
 
-**Asignación 3** (sesión `c19d3219-fd39-4b07-82c1-962f46737c07`, 2026-11-26 al 28). Resumen de las instrucciones, en orden:
+**Asignación 3** (sesión `c19d3219-fd39-4b07-82c1-962f46737c07`, 2026-11-26 al 29). Resumen de las instrucciones, en orden:
 
 1. Entregué al agente el enunciado completo de la asignación, con sus requisitos de auditoría, correcciones, un commit y una prueba de regresión por hallazgo corregido, y bitácora. Le indiqué que se preparara, porque antes faltaba subir la Práctica 5.
 2. Después de subir la Práctica 5, le pedí que hiciera la asignación siguiendo los requisitos que le había compartido sobre qué se debía revisar y cómo. Mi plan es verificar yo los puntos al final, antes de entregar.
 3. Le pedí comprobar si el resultado cumplía la rúbrica. El agente señaló dos faltas en esta bitácora: H7 no reflejaba ningún cambio y no estaban los comandos para reproducir contra la aplicación.
 4. Le pedí corregir ambas faltas. Se agregaron la regla de H7 en `AGENTS.md` y el anexo.
+5. Le pedí corregir H7, que había quedado sin corregir (texto completo en la sección de H7).
 
 El agente hizo la auditoría, las correcciones, las pruebas y este borrador. Levantó el tag en un proyecto Compose aparte (`a3audit`, puerto 5238, base nueva, secretos desechables, sin leer `.env`) y provocó los casos con peticiones HTTP, consultas SQL y un servidor SMTP de prueba que anota cada mensaje recibido.
 
@@ -30,9 +32,9 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 | H4 | Motivo de rechazo largo da error 500 | Notificaciones (rechazos) | Media | RD-07, RF-NOT-02 y 03 | `32bde` |
 | H5 | Fechas con y sin `Z` según de dónde salgan | Notificaciones y cola | Media | RD-11 | `270ef` |
 | H6 | Dos solicitudes iguales a la vez: notificación doble y luego 500 | Notificaciones | Media | RF-NOT-01, RD-07, N-01 | `251c8` |
-| H7 | `?estado=1` se acepta como filtro (sin corregir) | Cola de correos | Baja | RF-NOT-11, RD-07, C-05 | — |
+| H7 | `?estado=1` se acepta como filtro | Cola de correos | Baja | RF-NOT-11, RD-07, C-05 | `4c63e` |
 
-**Cómo reproducir en el código anterior:** cada hallazgo corregido tiene su archivo `tests/WhatAreWeEating.Tests/Hallazgo<N>…Tests.cs`. Basta situarse en el commit anterior a la corrección (`<commit>~1`), traer solo ese archivo (`git checkout <commit> -- tests/WhatAreWeEating.Tests/<archivo>`) y ejecutar `dotnet test WhatAreWeEating.slnx --filter Hallazgo<N>`. Para provocar cada caso contra la API y SQL Server, ver el [anexo](#anexo--reproducir-cada-hallazgo-contra-la-aplicación-levantada).
+**Cómo reproducir en el código anterior:** cada hallazgo corregido tiene su archivo `tests/WhatAreWeEating.Tests/Hallazgo<N>…Tests.cs`. Basta situarse en el commit anterior a la corrección (`<commit>~1`), traer solo ese archivo (`git checkout <commit> -- tests/WhatAreWeEating.Tests/<archivo>`) y ejecutar `dotnet test WhatAreWeEating.slnx --filter Hallazgo<N>`. H7 necesita además el `.csproj` de pruebas (ver su sección). Para provocar cada caso contra la API y SQL Server, ver el [anexo](#anexo--reproducir-cada-hallazgo-contra-la-aplicación-levantada).
 
 ---
 
@@ -102,13 +104,35 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 - **Alcance de las pruebas:** la base en memoria no aplica índices; una prueba verifica que el modelo lo declara y otra que el servicio traduce el rechazo. El comportamiento completo se comprobó en SQL Server.
 - **Qué cambio:** criterios **N-21** y **G-05**; regla de concurrencia en `AGENTS.md`.
 
-## H7 — `?estado=1` se acepta como filtro · Baja · **sin corregir**
+## H7 — `?estado=1` se acepta como filtro · Baja
 
 - **Qué se pidió:** RF-NOT-11; C-05 (`acepta ?estado=`). R-09 exige 400 para fechas inválidas, pero nada equivalente para el estado.
-- **Qué entregó el agente:** el endpoint usa `Enum.TryParse` e `IsDefined`. Ejecutado: `GET /admin/correos?estado=1` y `?estado=Pendiente,Enviado` responden **200** con los correos `Enviado`; `?estado=7` y `?estado=abc` sí dan 400.
-- **Por qué pasó:** revisión insuficiente. Solo se probaron nombres válidos y un texto inventado; `TryParse` también acepta números y listas separadas por comas.
-- **Por qué no se corrige:** solo afecta a un filtro de lectura del Administrador: no expone datos que no pueda ver, no cambia nada y no produce error. La corrección queda para después: comparar contra los tres nombres.
-- **Qué cambio:** en `AGENTS.md`, la regla de validar los parámetros de valores cerrados contra la lista de nombres y probarlos con números y listas; la regla dice expresamente que este endpoint todavía no la cumple. No se agregó un criterio de aceptación porque el tag no lo cumpliría.
+- **Qué entregó el agente:** el endpoint usaba `Enum.TryParse` e `IsDefined`. Ejecutado: `GET /admin/correos?estado=1` y `?estado=Pendiente,Enviado` respondían **200** con los correos `Enviado`; `?estado=7` y `?estado=abc` sí daban 400. Al reproducirlo otra vez el 29/11 también respondían 200 `0` (los `Pendiente`), `2` (el filtro `Fallido`) y `Pendiente,Fallido`.
+- **Por qué pasó:** revisión insuficiente. Solo se habían probado nombres válidos y un texto inventado; `TryParse` también acepta números y listas separadas por comas.
+- **Decisión:** en la auditoría quedó sin corregir por ser de gravedad baja (solo afecta a un filtro de lectura del Administrador). Después decidí que debía corregirse: es un problema de validación, y devolver un resultado ante un valor no permitido es ambiguo.
+- **Corrección:** el agente (instrucción 5). Se busca el texto en la lista de nombres de `EstadoCorreo` y solo entonces se convierte; los nombres válidos siguen sin distinguir mayúsculas y la consulta sin filtro no cambia. Commit `4c63e`.
+
+  Instrucción 5, tal como la envié. El texto lo redactó el agente a petición mía, con mi razón para corregir H7:
+
+  > Quiero que corrijas H7 en la carpeta what-are-we-eating-a3, rama feat/asignacion-3. Había quedado sin corregir, pero considero que debe arreglarse porque es un problema de validación: el filtro de correos acepta valores no permitidos y devuelve un resultado como si fueran válidos, lo que resulta ambiguo. Es como una calculadora que, al dividir por cero, devuelve 0 en vez de indicar un error.
+  >
+  > Antes de empezar, revisa los cambios sin commit. Si son solo de la bitácora, guárdalos en un commit aparte para no mezclarlos con la corrección.
+  >
+  > 1. Reproduce el fallo antes de cambiar el código.
+  > 2. GET /admin/correos?estado= debe aceptar solo los nombres Pendiente, Enviado y Fallido. Valores como 1, 7, abc o Pendiente,Enviado deben dar 400 con un mensaje claro. Los nombres válidos y la consulta sin filtro deben seguir funcionando como antes.
+  > 3. Corrige la causa y revisa si el mismo error se repite en otra parte. Si afecta a algo fuera de este alcance, avísame antes de cambiarlo.
+  > 4. Agrega una prueba de regresión que cite H7, con Preparar, Actuar y Verificar, sin levantar la aplicación completa. Comprueba que falle sin la corrección y pase con ella.
+  > 5. Ejecuta toda la suite y comprueba el caso contra la aplicación levantada. No leas el archivo .env ni borres volúmenes.
+  > 6. Haz la corrección y su prueba en un commit propio que cite H7, solo con la suite en verde.
+  > 7. Actualiza la bitácora, los criterios, AGENTS.md, el README y el anexo donde corresponda, para que H7 ya no aparezca como pendiente. Conserva que el fallo se reproduce en practica-5. En la bitácora, registra esta instrucción, quién hizo la corrección, el commit y los resultados reales. No pongas nada como verificado por mí.
+  >
+  > No hagas push ni crees tags. Al terminar, explícame en palabras sencillas qué cambió y cómo puedo verificarlo yo.
+
+- **Si se repetía:** se revisaron los usos de `Enum.TryParse`, `Parse` e `IsDefined`. El rol en `/admin/usuarios/{id}/rol` ya se compara contra los nombres. `TryGetRol` usa `TryParse` sobre el rol de un JWT que firma el propio servidor, no sobre una entrada libre; es parte de la autenticación y no se tocó.
+- **Prueba:** `Hallazgo7FiltroEstadoCorreoTests.cs`, cinco casos (`0`, `1`, `2`, `Pendiente,Enviado`, `Pendiente,Fallido`). Ejecuta el manejador real del endpoint sin levantar el servidor; no prueba la autenticación. Para ello el proyecto de pruebas referencia al de la API (sin paquetes NuGet nuevos). Sobre el código anterior, los cinco daban `Expected: 400, Actual: 200`; con la corrección pasan.
+- **Para reproducir la prueba en el commit anterior** hay que traer dos archivos, porque sin la referencia nueva no compila: `git checkout 4c63e -- tests/WhatAreWeEating.Tests/Hallazgo7FiltroEstadoCorreoTests.cs tests/WhatAreWeEating.Tests/WhatAreWeEating.Tests.csproj`
+- **Comprobado después:** en un clon limpio, 5 de 5 fallan en `4c63e~1` y la suite completa pasa en `4c63e` (130). Contra la aplicación y SQL Server, `0`, `1`, `2`, `7`, `abc`, `Pendiente,Enviado` y `Pendiente,Fallido` responden **400** «Estado inválido. Use Pendiente, Enviado o Fallido.»; sin filtro, con `estado=` vacío, `Pendiente`, `Enviado`, `Fallido` y `enviado` los resultados fueron los mismos que antes del cambio; sin sesión, 401.
+- **Qué cambio:** criterio **C-11** y, en `AGENTS.md`, la regla de validar los parámetros de valores cerrados contra la lista de nombres y probarlos con números y listas.
 
 ---
 
@@ -118,7 +142,8 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 - De las pruebas anteriores solo cambió un comentario en `CorreoColaTests.cs`; no se tocaron migraciones existentes ni `PoliciesCatalogo.cs`.
 - Seis frentes del README sobre volúmenes nuevos, con los valores de `.env.example` (`registro 201`, activación 200; sesión 200/200/401; Estándar 403; recuperación 200/200; permisos 200/409/200/409; receta 409/200/200) y un documento que se descargó igual tras `docker compose down` y volver a levantar.
 - Con el servidor de ejemplo, tres ejecuciones del procesador dejaron los 8 correos `Fallido` con 3 intentos.
-- 2026-11-28: los bloques del anexo, ejecutados tal como están escritos (con los valores de `.env.example`), reprodujeron H1 a H7 en `practica-5` (H1: 20 entregas; H2: 8 de 15 dobles y 23 notificaciones; H6: 8 de 8 duplicadas y un 500). Sobre la misma base, ya en la rama corregida, H1 a H6 no se reprodujeron (10 entregas; 15 de 15 con 200 y 409; 8 de 8 con 201 y 409) y H7 siguió igual.
+- 2026-11-28: los bloques del anexo, ejecutados tal como están escritos (con los valores de `.env.example`), reprodujeron H1 a H7 en `practica-5` (H1: 20 entregas; H2: 8 de 15 dobles y 23 notificaciones; H6: 8 de 8 duplicadas y un 500). Sobre la misma base, ya en la rama corregida, H1 a H6 no se reprodujeron (10 entregas; 15 de 15 con 200 y 409; 8 de 8 con 201 y 409) y H7, todavía sin corregir ese día, siguió igual.
+- 2026-11-29, tras corregir H7: suite de 130 pruebas, `Con error: 0`, y compilación sin advertencias. Los resultados de H7 están en su sección. El bloque H7 del anexo, tal como está escrito, dio 200 en los cinco valores no permitidos en `practica-5` y 400 en la versión corregida. Ese día no se repitieron H1 a H6 contra la aplicación ni los seis frentes.
 
 ---
 
@@ -129,7 +154,7 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 3. **No acepto «las pruebas pasan» como verificación** cuando corren sobre una base en memoria: no aplica largos, índices, transacciones ni la zona de las fechas. H4, H5 y H6 eran invisibles ahí.
 4. **Revisar contra la rúbrica no basta para auditar.** Para encontrar defectos hubo que ejecutar el sistema.
 
-Los cambios están en [AGENTS.md](../AGENTS.md) (convenciones y definición de terminado) y en [criterios-notificaciones-reportes.md](criterios-notificaciones-reportes.md) (N-20 a N-22, C-10, R-02, R-11, G-04, G-05 y «Cambios posteriores»).
+Los cambios están en [AGENTS.md](../AGENTS.md) (convenciones y definición de terminado) y en [criterios-notificaciones-reportes.md](criterios-notificaciones-reportes.md) (N-20 a N-22, C-10, C-11, R-02, R-11, G-04, G-05 y «Cambios posteriores»).
 
 ---
 
@@ -280,12 +305,13 @@ done
 - En `practica-5`: intentos con `201 201`; al aprobar, 200 y después **500**.
 - En `asignacion-3`: un 201 y un 409 en cada intento; una sola solicitud que aprobar (200).
 
-**H7 — filtro de estado (sin corregir, se reproduce en las dos versiones).**
+**H7 — filtro de estado con valores no permitidos.**
 
 ```bash
-for e in 1 Pendiente,Enviado 7 abc; do echo "H7 estado=$e: $(code "$A/admin/correos?estado=$e" -H "Authorization: Bearer $TAD")"; done
+for e in 0 1 2 Pendiente,Enviado Pendiente,Fallido 7 abc Enviado; do echo "H7 estado=$e: $(code "$A/admin/correos?estado=$e" -H "Authorization: Bearer $TAD")"; done
 ```
 
-- Resultado en ambas: 200, 200, 400, 400.
+- En `practica-5`: 200 en `0`, `1`, `2` y las dos listas; 400 en `7` y `abc`; 200 en `Enviado`.
+- En `asignacion-3`: 400 en todos menos `Enviado`, que responde 200.
 
 Al terminar: `docker compose --profile correo down` (sin `-v`).

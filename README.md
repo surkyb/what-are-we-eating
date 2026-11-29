@@ -171,7 +171,7 @@ Todas las operaciones exigen sesión (`Authorization: Bearer <token>`); sin ella
 | `GET /notificaciones[?soloNoLeidas=true]` | RF-NOT-04 | Solo las propias, con `leida`. |
 | `POST /notificaciones/{id}/leer` | RF-NOT-05 | 200 si es propia; **403** si es de otro usuario; 404 si no existe. |
 | `GET` / `PUT /notificaciones/preferencias` | RF-NOT-07 | `{"correoActivo": false}` apaga el correo; la notificación interna se mantiene. Activo por defecto. |
-| `GET /admin/correos[?estado=Pendiente\|Enviado\|Fallido]` | RF-NOT-11 | Solo Administrador (Estándar: 403). Estado, intentos, fechas y último error de cada correo. |
+| `GET /admin/correos[?estado=Pendiente\|Enviado\|Fallido]` | RF-NOT-11 | Solo Administrador (Estándar: 403). Estado, intentos, fechas y último error de cada correo. `estado` admite solo esos tres nombres (sin distinguir mayúsculas); cualquier otro valor, incluidos números y listas con comas, responde **400**. |
 
 ### Eventos que generan notificaciones
 
@@ -522,7 +522,7 @@ Resultado esperado: todas las pruebas superadas y `Con error: 0`. Las pruebas so
 
 **Integración de recetas con Gestión de permisos** (`RecetasConPermisosIntegracionTests.cs`): usa `PermisoService` y `RecetaService` reales, sin dobles y sin la API. Comprueba las dos caras de la operación `ListarPreparablesAsync`: se rechaza sin solicitar el permiso, con la solicitud pendiente, tras rechazarla y cuando el permiso se aprobó a otro usuario; y se permite (devuelve la receta) después de que un Administrador aprueba la solicitud.
 
-**Pruebas de regresión de la auditoría** (`Hallazgo1…Tests.cs` a `Hallazgo6…Tests.cs`): una por cada hallazgo corregido (H1 a H6); se ejecutan con el mismo comando. Cada una falla sobre el código anterior a su commit. El detalle está en [docs/bitacora-asignacion-3.md](docs/bitacora-asignacion-3.md).
+**Pruebas de regresión de la auditoría** (`Hallazgo1…Tests.cs` a `Hallazgo7…Tests.cs`): una por cada hallazgo corregido (H1 a H7); se ejecutan con el mismo comando. Cada una falla sobre el código anterior a su commit. La de H7 ejecuta el manejador real de `GET /admin/correos`, sin servidor ni base de datos; por eso el proyecto de pruebas referencia al de la API. El detalle está en [docs/bitacora-asignacion-3.md](docs/bitacora-asignacion-3.md).
 
 ## Defectos
 

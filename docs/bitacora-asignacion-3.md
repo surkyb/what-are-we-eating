@@ -4,21 +4,19 @@ Programación III · ITLA · 2026-C-3. Punto auditado: tag `practica-5` (`7d0cf3
 
 ## Cómo se delegó y cómo se auditó
 
-**Práctica 5** (sesión de Claude Code `22f40b8a-f3d9-459a-b0e9-3bf7da1180d2`, 2026-11-24). Al agente se le entregó el enunciado completo de la práctica. **`AGENTS.md` y los criterios los redactó el propio agente** a partir del enunciado, en esa misma sesión: los escribió primero y en un commit anterior (`b908d`, antes de `bf22c`), pero no consta que yo los revisara ni los cambiara antes de que programara. Al terminar, el agente informó 114 pruebas en verde y avisó que no había probado contra SQL Server porque Docker estaba apagado.
-
-Esa es la causa común de lo que sigue: los criterios salieron de la misma lectura del enunciado que el código, así que lo que el agente no imaginó al programar tampoco lo imaginó al escribir cómo comprobarlo.
+**Práctica 5** (sesión de Claude Code `22f40b8a-f3d9-459a-b0e9-3bf7da1180d2`, 2026-11-24).Yo redacté los criterios a partir del enunciado y compartí mi redacción con el agente durante la conversación. Con su ayuda, organicé y concreté los criterios y revisé su cobertura. El agente creó el archivo Markdown e incorporó los criterios trabajados. Al terminar la Práctica 5, el agente informó 114 pruebas en verde y avisó que no había probado contra SQL Server porque Docker estaba apagado.
 
 **Asignación 3** (sesión `c19d3219-fd39-4b07-82c1-962f46737c07`, 2026-11-26 al 29). Resumen de las instrucciones, en orden:
 
-1. Entregué al agente el enunciado completo de la asignación, con sus requisitos de auditoría, correcciones, un commit y una prueba de regresión por hallazgo corregido, y bitácora. Le indiqué que se preparara, porque antes faltaba subir la Práctica 5.
-2. Después de subir la Práctica 5, le pedí que hiciera la asignación siguiendo los requisitos que le había compartido sobre qué se debía revisar y cómo. Al final verifiqué los hallazgos con sus pruebas (ver «Mi verificación»).
-3. Le pedí comprobar si el resultado cumplía la rúbrica. El agente señaló dos faltas en esta bitácora: H7 no reflejaba ningún cambio y no estaban los comandos para reproducir contra la aplicación.
+1. Entregué al agente el prompt con criterios del enunciado de la asignación, con sus requisitos de auditoría, correcciones, un commit y una prueba de regresión por hallazgo corregido, y bitácora.
+2. Le pedí que iniciara la auditoría y las correcciones siguiendo los requisitos que le había compartido sobre qué debía revisar y cómo hacerlo. Revisé los hallazgos y sus pruebas para evaluar los resultados.
+3. Le pedí comprobar si el resultado cumplía la rúbrica compartida y el prompt inicial. El agente señaló dos faltas en esta bitácora: H7 no reflejaba ningún cambio y no estaban los comandos para reproducir contra la aplicación.
 4. Le pedí corregir ambas faltas. Se agregaron la regla de H7 en `AGENTS.md` y el anexo.
 5. Le pedí corregir H7, que había quedado sin corregir (texto completo en la sección de H7).
-6. (29/11, sesión `87adffae-8a5b-413e-b317-4baa4be65840`) Le pedí cerrar la asignación: clasificar los hallazgos de una revisión final antes de modificar nada y corregir solo los indispensables, cada uno reproducido, con prueba y commit propio. Con la clasificación delante, aprobé corregir solo dos: la prueba de H1 y la autoría de la bitácora y los criterios (ver «Cierre»).
+6. (29/11, sesión `87adffae-8a5b-413e-b317-4baa4be65840`) Le pedí clasificar los hallazgos de una revisión final antes de modificar nada y corregir los indispensables, cada uno reproducido, con prueba y commit propio. Con la clasificación delante, aprobé corregir dos: la prueba de H1 y la autoría de la bitácora y los criterios.
 7. (29/11, misma sesión) El agente informó que al escribir esa prueba había encontrado un reenvío que su corrección de H1 no cubría, y recomendó corregirlo. Autoricé corregirlo.
 
-El agente hizo la auditoría, las correcciones y las pruebas, y redactó el texto de esta bitácora. Levantó el tag en un proyecto Compose aparte (`a3audit`, puerto 5238, base nueva, secretos desechables, sin leer `.env`) y provocó los casos con peticiones HTTP, consultas SQL y un servidor SMTP de prueba que anota cada mensaje recibido.
+Siguiendo mis instrucciones, el agente realizó la auditoría y las correcciones, creó las pruebas de regresión y redactó esta bitácora, incorporando lo que le fui indicando y aportando en la conversación sobre su contenido y redacción. Para auditar, levantó el entorno desde `practica-5` en un proyecto Compose aparte (`a3audit`, puerto 5238, base nueva, secretos desechables, sin leer `.env`) y provocó los casos con peticiones HTTP, consultas SQL y un servidor SMTP de prueba. Yo hice mis propias comprobaciones, descritas a continuación.
 
 **Mi verificación (29/11):** en un clon aparte ejecuté la prueba de cada hallazgo, de H1 a H7, sobre el código anterior a su corrección, y todas fallaron. En la rama corregida ejecuté por separado las de H1 a H4, H6 y H7, y pasaron. Después ejecuté la suite completa, que incluye H5: pasaron las 130 pruebas. Esta verificación fue con las pruebas automáticas; no reproduje los casos contra la aplicación levantada.
 
@@ -89,7 +87,7 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
   | Tras publicar | 1 | **0** | **1** |
 
   Una categoría con un rechazo terminaba mostrando 100 % de aprobación, y el mismo rango de fechas daba respuestas distintas según lo que hiciera el autor.
-- **Por qué pasó:** **el criterio, redactado por el agente, estaba incompleto y después legitimó el defecto.** Al detectar en la Práctica 5 que las archivadas no contaban, se corrigió ese caso y se escribió en R-02 que «el cálculo usa el estado actual», sin recorrer las demás transiciones que borran una decisión. Los datos de las pruebas fijaban el estado directamente, sin historial.
+- **Por qué pasó:** **el criterio estaba incompleto y después legitimó el defecto (sobre su autoría, ver «Cómo se delegó y cómo se auditó»).** Al detectar en la Práctica 5 que las archivadas no contaban, se corrigió ese caso y se escribió en R-02 que «el cálculo usa el estado actual», sin recorrer las demás transiciones que borran una decisión. Los datos de las pruebas fijaban el estado directamente, sin historial.
 - **Corrección:** el agente, como parte de la solicitud común de corrección de los hallazgos (instrucción 2). `MotivoRechazo` solo se escribe al rechazar y no se borra al retomar, así que cuenta como rechazada toda receta en `Rechazada` o con motivo. No requiere migración y vale para los datos ya guardados. Commit `6c309`.
 - **Comprobado después:** el mismo recorrido mantiene `rechazadas = 1` y termina en `publicadas = 1`, `tasaAprobacion = 0.5`. La prueba daba `Expected: (1, 1, 0.5), Actual: (1, 0, 1)` antes.
 - **Límite que queda:** varios rechazos de una misma receta cuentan una vez. Contar cada decisión pediría guardar un historial.
@@ -159,7 +157,7 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 
 ---
 
-## Verificación final (ejecutada por el agente, 2026-11-27)
+## Verificaciones ejecutadas por el agente (2026-11-27 al 29)
 
 - En un clon limpio, cada prueba `Hallazgo<N>` ejecutada sobre el commit anterior a su corrección **falla**, y en su commit la suite completa pasa (118, 119, 120, 122, 123 y 125 pruebas). En la punta: 125 superadas, `Con error: 0`; compilación sin advertencias.
 - De las pruebas anteriores solo cambió un comentario en `CorreoColaTests.cs`; no se tocaron migraciones existentes ni `PoliciesCatalogo.cs`.
@@ -186,7 +184,7 @@ Antes de entregar, el agente hizo una revisión final de solo diagnóstico, sobr
 | Revisión | Qué era | Corrección | Commit |
 | :--- | :--- | :--- | :--- |
 | F1 | La prueba de H1 no fallaba al quitar el token de concurrencia | Prueba nueva (ver H1) | `549dc` |
-| F2 | La bitácora tenía frases en primera persona sin confirmar | Documentación. El encabezado de los criterios quedó como en la Práctica 5. No lleva prueba | `2824e` |
+| F2 | Los criterios decían estar escritos antes de delegar, y la bitácora tenía frases en primera persona sin confirmar | Documentación según la autoría y revisión registradas. Después pedí restaurar el encabezado de los criterios como en la Práctica 5. No lleva prueba | `2824e` |
 
 ### Encontrado durante el cierre: reenvío si el otro procesador ya había terminado · Alta
 
@@ -194,16 +192,19 @@ Se detectó al escribir la prueba de F1, después de aprobada la clasificación.
 
 ---
 
-## Qué cambia en la forma de delegar
+## Qué aprendí sobre la forma de delegar y auditar
 
-Conclusiones redactadas por el agente a partir de los hallazgos:
+> **Nota sobre este apartado:** en la versión anterior (commit `bec87`) se titulaba «Qué cambia en la forma de delegar» y tenía cuatro conclusiones redactadas por el agente. La versión actual es nueva y está escrita con mi propio criterio.
 
-1. **Revisar los criterios antes de dejar programar.** En la Práctica 5 los redactó el agente y no consta que se revisaran. La regla quedó en la definición de terminado de `AGENTS.md`; tampoco consta que se cumpliera con los criterios agregados en esta asignación.
-2. **Pedir casos que rompan, no solo el camino esperado:** simultaneidad, dos procesos de fondo, entradas más largas que la columna y el historial completo de estados.
-3. **No aceptar «las pruebas pasan» como única verificación** cuando corren sobre una base en memoria: no aplica largos, índices ni transacciones, y conserva la zona de las fechas que se le da. H4, H5 y H6 eran invisibles ahí.
-4. **Revisar contra la rúbrica no basta para auditar.** Para encontrar defectos hubo que ejecutar el sistema.
+A partir de los hallazgos de esta asignación, estas son las mejoras que identifico para mis próximos trabajos:
 
-Los cambios están en [AGENTS.md](../AGENTS.md) (convenciones y definición de terminado) y en [criterios-notificaciones-reportes.md](criterios-notificaciones-reportes.md) (N-20 a N-22, C-10, C-11, R-02, R-11, G-04, G-05 y «Cambios posteriores»).
+1. **Solicitar casos que puedan romper el sistema, no solamente comprobar el camino esperado.** Es importante incluir escenarios de simultaneidad, dos procesos de fondo, entradas más largas que la columna y el historial completo de estados.
+
+2. **No aceptar que las pruebas pasan como única evidencia de funcionamiento.** Cuando se ejecutan sobre una base de datos en memoria, no se comprueban adecuadamente aspectos como las longitudes de las columnas, los índices y las transacciones. Además, pueden conservarse comportamientos relacionados con las fechas que no se reproducen igual en un entorno real. Por eso, H4, H5 y H6 no podían detectarse únicamente con esas pruebas.
+
+3. **Entender que revisar contra la rúbrica no equivale a realizar una auditoría completa.** La rúbrica permite comprobar los requisitos definidos, pero fue necesario ejecutar el sistema y provocar escenarios concretos para descubrir defectos que no eran evidentes mediante una revisión documental.
+
+Los cambios están en [AGENTS.md](../AGENTS.md) (convenciones y definición de terminado) y en [criterios-notificaciones-reportes.md](criterios-notificaciones-reportes.md) (N-20 a N-22, C-10 a C-12, R-02, R-11, G-04, G-05 y «Cambios posteriores»).
 
 ---
 
@@ -369,4 +370,4 @@ Al terminar: `docker compose --profile correo down` (sin `-v`).
 
 ## Nota final
 
-Esta bitácora se escribió con ayuda del agente: redactó el texto y trabajó su dicción y presentación.
+Esta bitácora se escribió con ayuda del agente: redactó el texto y trabajó su dicción y presentación, en esta version del commit se arreglaron imprecisiones que al ser un chat nuevo produjo.

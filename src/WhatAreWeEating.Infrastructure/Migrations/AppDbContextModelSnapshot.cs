@@ -43,6 +43,7 @@ namespace WhatAreWeEating.Infrastructure.Migrations
                         .HasColumnType("nvarchar(256)");
 
                     b.Property<string>("Estado")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
@@ -57,6 +58,7 @@ namespace WhatAreWeEating.Infrastructure.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<int>("Intentos")
+                        .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(0);

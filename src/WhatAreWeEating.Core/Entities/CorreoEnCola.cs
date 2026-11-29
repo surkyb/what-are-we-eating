@@ -23,7 +23,9 @@ public class CorreoEnCola
 
     /// <summary>
     /// Hasta cuándo un procesador tiene reservado el correo. Es token de concurrencia: de dos procesadores que
-    /// intenten reservarlo a la vez solo uno consigue guardar, y solo ese lo envía (RF-NOT-12).
+    /// intenten reservarlo a la vez solo uno consigue guardar, y solo ese lo envía (RF-NOT-12). Estado e Intentos
+    /// también lo son: quien termina un intento deja este campo vacío, como lo encontró, y sin esos dos tokens otro
+    /// que lo hubiera leído antes reservaría con datos viejos.
     /// </summary>
     public DateTime? ReservadoHasta { get; set; }
 

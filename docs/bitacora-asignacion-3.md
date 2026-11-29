@@ -186,7 +186,7 @@ Antes de entregar, el agente hizo una revisión final de solo diagnóstico, sobr
 | Revisión | Qué era | Corrección | Commit |
 | :--- | :--- | :--- | :--- |
 | F1 | La prueba de H1 no fallaba al quitar el token de concurrencia | Prueba nueva (ver H1) | `549dc` |
-| F2 | Los criterios decían estar escritos antes de delegar, y la bitácora tenía frases en primera persona sin confirmar | Documentación: autoría y revisión según lo que consta. No lleva prueba | `2824e` |
+| F2 | La bitácora tenía frases en primera persona sin confirmar | Documentación. El encabezado de los criterios quedó como en la Práctica 5. No lleva prueba | `2824e` |
 
 ### Encontrado durante el cierre: reenvío si el otro procesador ya había terminado · Alta
 

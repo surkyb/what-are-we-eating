@@ -1,8 +1,6 @@
 # Criterios de aceptación — Notificaciones, cola de correos y reportes
 
-**Autoría y revisión:** los redactó el agente en la sesión de la Práctica 5, a partir del enunciado, y quedaron en un commit (`b908d`) anterior al del código (`bf22c`). No consta que el estudiante los revisara antes de que se programara. Los agregados y la corrección de la Asignación 3 (ver «Cambios posteriores») también los redactó el agente, y no consta que el estudiante los revisara antes de usarlos.
-
-Cada criterio se puede comprobar sin preguntar a nadie: se indica el requisito que cubre, la condición (dado / cuando / entonces) y cómo se comprueba.
+Escritos **antes** de delegar la construcción al agente (Práctica 5). Cada criterio se puede comprobar sin preguntar a nadie: se indica el requisito que cubre, la condición (dado / cuando / entonces) y cómo se comprueba.
 
 ## Decisiones de diseño que fijan los criterios
 

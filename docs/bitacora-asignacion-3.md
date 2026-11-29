@@ -11,14 +11,14 @@ Esa es la causa común de lo que sigue: los criterios salieron de la misma lectu
 **Asignación 3** (sesión `c19d3219-fd39-4b07-82c1-962f46737c07`, 2026-11-26 al 29). Resumen de las instrucciones, en orden:
 
 1. Entregué al agente el enunciado completo de la asignación, con sus requisitos de auditoría, correcciones, un commit y una prueba de regresión por hallazgo corregido, y bitácora. Le indiqué que se preparara, porque antes faltaba subir la Práctica 5.
-2. Después de subir la Práctica 5, le pedí que hiciera la asignación siguiendo los requisitos que le había compartido sobre qué se debía revisar y cómo. Mi plan es verificar yo los puntos al final, antes de entregar.
+2. Después de subir la Práctica 5, le pedí que hiciera la asignación siguiendo los requisitos que le había compartido sobre qué se debía revisar y cómo. Al final verifiqué los hallazgos con sus pruebas (ver «Mi verificación»).
 3. Le pedí comprobar si el resultado cumplía la rúbrica. El agente señaló dos faltas en esta bitácora: H7 no reflejaba ningún cambio y no estaban los comandos para reproducir contra la aplicación.
 4. Le pedí corregir ambas faltas. Se agregaron la regla de H7 en `AGENTS.md` y el anexo.
 5. Le pedí corregir H7, que había quedado sin corregir (texto completo en la sección de H7).
 
 El agente hizo la auditoría, las correcciones, las pruebas y este borrador. Levantó el tag en un proyecto Compose aparte (`a3audit`, puerto 5238, base nueva, secretos desechables, sin leer `.env`) y provocó los casos con peticiones HTTP, consultas SQL y un servidor SMTP de prueba que anota cada mensaje recibido.
 
-**Mi verificación:** _pendiente — completar con lo que yo reproduje y revisé antes de aceptar las correcciones._
+**Mi verificación (29/11):** en un clon aparte ejecuté la prueba de cada hallazgo, de H1 a H7, sobre el código anterior a su corrección, y todas fallaron. En la rama corregida ejecuté por separado las de H1 a H4, H6 y H7, y pasaron. Después ejecuté la suite completa, que incluye H5: pasaron las 130 pruebas. Esta verificación fue con las pruebas automáticas; no reproduje los casos contra la aplicación levantada.
 
 Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9999-12-31` se detectó y corrigió antes del tag `practica-5` (`476b2`).
 
@@ -143,7 +143,8 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 - Seis frentes del README sobre volúmenes nuevos, con los valores de `.env.example` (`registro 201`, activación 200; sesión 200/200/401; Estándar 403; recuperación 200/200; permisos 200/409/200/409; receta 409/200/200) y un documento que se descargó igual tras `docker compose down` y volver a levantar.
 - Con el servidor de ejemplo, tres ejecuciones del procesador dejaron los 8 correos `Fallido` con 3 intentos.
 - 2026-11-28: los bloques del anexo, ejecutados tal como están escritos (con los valores de `.env.example`), reprodujeron H1 a H7 en `practica-5` (H1: 20 entregas; H2: 8 de 15 dobles y 23 notificaciones; H6: 8 de 8 duplicadas y un 500). Sobre la misma base, ya en la rama corregida, H1 a H6 no se reprodujeron (10 entregas; 15 de 15 con 200 y 409; 8 de 8 con 201 y 409) y H7, todavía sin corregir ese día, siguió igual.
-- 2026-11-29, tras corregir H7: suite de 130 pruebas, `Con error: 0`, y compilación sin advertencias. Los resultados de H7 están en su sección. El bloque H7 del anexo, tal como está escrito, dio 200 en los cinco valores no permitidos en `practica-5` y 400 en la versión corregida. Ese día no se repitieron H1 a H6 contra la aplicación ni los seis frentes.
+- 2026-11-29, tras corregir H7: suite de 130 pruebas, `Con error: 0`, y compilación sin advertencias. Los resultados de H7 están en su sección. El bloque H7 del anexo, tal como está escrito, dio 200 en los cinco valores no permitidos en `practica-5` y 400 en la versión corregida. Ese día no se repitieron H1 a H6 contra la aplicación.
+- 2026-11-29, seis frentes con H7 incluido (`07ae7`), en un clon limpio, con volúmenes nuevos y los valores de `.env.example`; comandos del README ejecutados en un script que completa el token, el código y los identificadores: registro 201 y activación 200 con el token leído de la cola; sesión 200/200/401; Estándar 403; recuperación y restablecimiento 200, y entra con la contraseña nueva; permisos 201/200/409 y 201/200/409; receta 409/200/200. Un documento seguía listado y se descargó idéntico tras `docker compose down` (sin `-v`) y volver a levantar, y la usuaria de prueba pudo iniciar sesión. 23 controles, ningún fallo.
 
 ---
 

@@ -16,7 +16,7 @@ Esa es la causa común de lo que sigue: los criterios salieron de la misma lectu
 4. Le pedí corregir ambas faltas. Se agregaron la regla de H7 en `AGENTS.md` y el anexo.
 5. Le pedí corregir H7, que había quedado sin corregir (texto completo en la sección de H7).
 
-El agente hizo la auditoría, las correcciones, las pruebas y este borrador. Levantó el tag en un proyecto Compose aparte (`a3audit`, puerto 5238, base nueva, secretos desechables, sin leer `.env`) y provocó los casos con peticiones HTTP, consultas SQL y un servidor SMTP de prueba que anota cada mensaje recibido.
+El agente hizo la auditoría, las correcciones y las pruebas, y redactó el texto de esta bitácora. Levantó el tag en un proyecto Compose aparte (`a3audit`, puerto 5238, base nueva, secretos desechables, sin leer `.env`) y provocó los casos con peticiones HTTP, consultas SQL y un servidor SMTP de prueba que anota cada mensaje recibido.
 
 **Mi verificación (29/11):** en un clon aparte ejecuté la prueba de cada hallazgo, de H1 a H7, sobre el código anterior a su corrección, y todas fallaron. En la rama corregida ejecuté por separado las de H1 a H4, H6 y H7, y pasaron. Después ejecuté la suite completa, que incluye H5: pasaron las 130 pruebas. Esta verificación fue con las pruebas automáticas; no reproduje los casos contra la aplicación levantada.
 
@@ -42,7 +42,7 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 
 - **Qué se pidió:** RF-NOT-12 («un correo enviado no se vuelve a enviar»). El criterio C-07 lo concretó como «**cuando** el worker corre dos veces **seguidas**».
 - **Qué entregó el agente:** `CorreoProcessor` leía los pendientes, **enviaba** y solo después marcaba `Enviado` con una actualización condicionada, comentada «para no pisar a otra instancia». Protegía la marca, no el envío. Ejecutado: 10 correos `Pendiente` y dos contenedores MailWorker en paralelo. Salida: los dos informaron `Enviados=10, Fallidos=0, Omitidos=0`; el SMTP de prueba recibió **20 mensajes para 10 destinatarios**.
-- **Por qué pasó:** criterio incompleto. C-07 solo pedía ejecuciones seguidas, que el código sí cumple. Además, la prueba de la cola declaraba que el camino de envío exitoso no se podía probar en la base en memoria (usaba `ExecuteUpdate`), así que no tenía ninguna prueba automática. El comentario sobre «otra instancia» daba por resuelto el caso y lo acepté sin ejecutarlo.
+- **Por qué pasó:** criterio incompleto. C-07 solo pedía ejecuciones seguidas, que el código sí cumple. Además, la prueba de la cola declaraba que el camino de envío exitoso no se podía probar en la base en memoria (usaba `ExecuteUpdate`), así que no tenía ninguna prueba automática. El comentario sobre «otra instancia» daba por resuelto el caso, y no hay registro de que en la Práctica 5 se ejecutara con dos procesadores.
 - **Corrección:** el agente (instrucción 2). Cada correo se reserva **antes** de enviarlo: columna `ReservadoHasta`, que es token de concurrencia, con vencimiento de 5 minutos. Migración `ReservaDeCorreos`. Commit `cea37`.
 - **Comprobado después:** mismo caso contra SQL Server: cada procesador `Enviados=5, Omitidos=5`; **10 entregas para 10 destinatarios**; una tercera ejecución, `Enviados=0`. La prueba daba `Expected: 1, Actual: 2` antes del cambio.
 - **Límite que queda:** si el proceso muere después de que el servidor SMTP acepte el correo y antes de guardar `Enviado`, se reenviará al vencer la reserva. SMTP no permite garantizar lo contrario.
@@ -70,7 +70,7 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
   | Tras publicar | 1 | **0** | **1** |
 
   Una categoría con un rechazo terminaba mostrando 100 % de aprobación, y el mismo rango de fechas daba respuestas distintas según lo que hiciera el autor.
-- **Por qué pasó:** **mi criterio estaba incompleto y después legitimó el defecto.** Al detectar en la Práctica 5 que las archivadas no contaban, se corrigió ese caso y se escribió en R-02 que «el cálculo usa el estado actual», sin recorrer las demás transiciones que borran una decisión. Los datos de las pruebas fijaban el estado directamente, sin historial.
+- **Por qué pasó:** **el criterio, redactado por el agente, estaba incompleto y después legitimó el defecto.** Al detectar en la Práctica 5 que las archivadas no contaban, se corrigió ese caso y se escribió en R-02 que «el cálculo usa el estado actual», sin recorrer las demás transiciones que borran una decisión. Los datos de las pruebas fijaban el estado directamente, sin historial.
 - **Corrección:** el agente (instrucción 2). `MotivoRechazo` solo se escribe al rechazar y no se borra al retomar, así que cuenta como rechazada toda receta en `Rechazada` o con motivo. No requiere migración y vale para los datos ya guardados. Commit `6c309`.
 - **Comprobado después:** el mismo recorrido mantiene `rechazadas = 1` y termina en `publicadas = 1`, `tasaAprobacion = 0.5`. La prueba daba `Expected: (1, 1, 0.5), Actual: (1, 0, 1)` antes.
 - **Límite que queda:** varios rechazos de una misma receta cuentan una vez. Contar cada decisión pediría guardar un historial.
@@ -89,7 +89,7 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 
 - **Qué se pidió:** RD-11. Los criterios no mencionaban la zona horaria.
 - **Qué entregó el agente:** guardaba en UTC, pero al leer de SQL Server la marca se perdía. Ejecutado sobre la misma notificación: `GET /notificaciones` devolvía `"fechaCreacion": "2026-11-27T12:50:59.5704447"`; la respuesta de `POST …/leer` traía `"fechaLectura": "…59.6314702Z"` y el `GET` siguiente, esa misma fecha **sin `Z`**. Un cliente interpreta sin `Z` como hora local: en República Dominicana, 4 horas de diferencia.
-- **Por qué pasó:** criterio ausente. La base en memoria conserva la marca que se le dio, así que ninguna prueba podía verlo, y no comparé dos respuestas de la API.
+- **Por qué pasó:** criterio ausente. La base en memoria conserva la marca que se le dio, así que ninguna prueba podía verlo, y no hay registro de que en la Práctica 5 se compararan dos respuestas de la API.
 - **Corrección:** el agente (instrucción 2). Conversión global en `AppDbContext.ConfigureConventions`, no por endpoint: cubre también la cola, las solicitudes y los documentos. No cambia el esquema. Cambio visible para los clientes: las fechas leídas ahora terminan en `Z` (mismo formato ISO 8601). Commit `270ef`.
 - **Comprobado después:** crear, listar, marcar leída y `GET /admin/correos` devuelven `Z`; los reportes por mes siguen respondiendo en SQL Server. La prueba daba `Expected: Utc, Actual: Unspecified` antes.
 - **Qué cambio:** criterio **G-04** y la regla de fechas en `AGENTS.md`.
@@ -148,11 +148,13 @@ Un defecto que **no** se cuenta aquí: el error 500 de los reportes con `hasta=9
 
 ---
 
-## Qué cambio en mi forma de delegar
+## Qué cambia en la forma de delegar
 
-1. **Reviso los criterios antes de dejar programar.** En la Práctica 5 los redactó el agente y pasaron directo. Quedó escrito en la definición de terminado de `AGENTS.md`.
-2. **Pido casos que rompan, no solo el camino esperado:** simultaneidad, dos procesos de fondo, entradas más largas que la columna y el historial completo de estados.
-3. **No acepto «las pruebas pasan» como verificación** cuando corren sobre una base en memoria: no aplica largos, índices, transacciones ni la zona de las fechas. H4, H5 y H6 eran invisibles ahí.
+Conclusiones redactadas por el agente a partir de los hallazgos:
+
+1. **Revisar los criterios antes de dejar programar.** En la Práctica 5 los redactó el agente y no consta que se revisaran. La regla quedó en la definición de terminado de `AGENTS.md`; tampoco consta que se cumpliera con los criterios agregados en esta asignación.
+2. **Pedir casos que rompan, no solo el camino esperado:** simultaneidad, dos procesos de fondo, entradas más largas que la columna y el historial completo de estados.
+3. **No aceptar «las pruebas pasan» como única verificación** cuando corren sobre una base en memoria: no aplica largos, índices ni transacciones, y conserva la zona de las fechas que se le da. H4, H5 y H6 eran invisibles ahí.
 4. **Revisar contra la rúbrica no basta para auditar.** Para encontrar defectos hubo que ejecutar el sistema.
 
 Los cambios están en [AGENTS.md](../AGENTS.md) (convenciones y definición de terminado) y en [criterios-notificaciones-reportes.md](criterios-notificaciones-reportes.md) (N-20 a N-22, C-10, C-11, R-02, R-11, G-04, G-05 y «Cambios posteriores»).

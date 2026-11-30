@@ -23,7 +23,9 @@ public class DocumentoServiceTests : IDisposable
     private DocumentoService NuevoServicio(long maximo = 1024)
     {
         var opciones = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
-        return new DocumentoService(new AppDbContext(opciones), new DocumentoOptions(_carpeta, maximo), TimeProvider.System);
+        var contexto = new AppDbContext(opciones);
+        return new DocumentoService(contexto, new DocumentoOptions(_carpeta, maximo), TimeProvider.System,
+            new AuditoriaService(contexto, TimeProvider.System));
     }
 
     private static MemoryStream Bytes(string texto) => new(Encoding.UTF8.GetBytes(texto));
@@ -158,7 +160,7 @@ public class DocumentoServiceTests : IDisposable
         var servicio = NuevoServicio();
         var opciones = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         var contexto = new AppDbContext(opciones);
-        servicio = new DocumentoService(contexto, new DocumentoOptions(_carpeta, 1024), TimeProvider.System);
+        servicio = new DocumentoService(contexto, new DocumentoOptions(_carpeta, 1024), TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System));
         var id = (await servicio.SubirAsync(_dueno, "n.txt", "text/plain", Bytes("x"))).Valor!.Id;
 
         var r = await servicio.EliminarAsync(_dueno, RolUsuario.Estandar, id);

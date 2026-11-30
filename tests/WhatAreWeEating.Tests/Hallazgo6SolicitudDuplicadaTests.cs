@@ -57,7 +57,8 @@ public class Hallazgo6SolicitudDuplicadaTests
         var solicitante = Guid.NewGuid();
         var conCarrera = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(nombreBase)
             .AddInterceptors(new OtraPeticionGanaLaCarrera(opciones, solicitante)).Options;
-        var servicio = new PermisoService(new AppDbContext(conCarrera), TimeProvider.System);
+        var contexto = new AppDbContext(conCarrera);
+        var servicio = new PermisoService(contexto, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System));
 
         // Actuar
         var resultado = await servicio.CrearAsync(solicitante, CatalogoPermisos.ConsultarDirectorio);

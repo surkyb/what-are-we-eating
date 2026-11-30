@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using WhatAreWeEating.Core.Auditoria;
 using WhatAreWeEating.Core.Entities;
 using WhatAreWeEating.Core.Enums;
 using WhatAreWeEating.Core.Interfaces;
@@ -10,12 +11,15 @@ public class PermisoService : IPermisoService
 {
     private readonly AppDbContext _context;
     private readonly TimeProvider _reloj;
+    private readonly IAuditoriaService _auditoria;
     private readonly INotificacionService? _notificaciones;
 
-    public PermisoService(AppDbContext context, TimeProvider reloj, INotificacionService? notificaciones = null)
+    public PermisoService(AppDbContext context, TimeProvider reloj, IAuditoriaService auditoria,
+        INotificacionService? notificaciones = null)
     {
         _context = context;
         _reloj = reloj;
+        _auditoria = auditoria;
         _notificaciones = notificaciones;
     }
 
@@ -104,6 +108,8 @@ public class PermisoService : IPermisoService
             return new PermisoResultado(ResultadoPermiso.NoEncontrado, "La solicitud no existe.");
         }
 
+        // El valor anterior se captura antes de que la transición modifique la solicitud
+        var anterior = ValoresAuditados(solicitud);
         var ahora = _reloj.GetUtcNow().UtcDateTime;
         var aprobada = solicitud.Aprobar(adminId, ahora);
         if (aprobada != ResultadoTransicion.Ok)
@@ -121,6 +127,10 @@ public class PermisoService : IPermisoService
             SolicitudId = solicitud.Id,
             FechaConcesion = ahora
         });
+
+        // RF-AUD-02: un solo registro con el estado que queda guardado (Pendiente -> Aplicada)
+        _auditoria.Registrar(adminId, AccionesAuditoria.AprobarSolicitud, EntidadesAuditadas.SolicitudPermiso,
+            solicitud.Id, anterior, ValoresAuditados(solicitud));
 
         // RF-NOT-02: el solicitante recibe el resultado (solo si la resolución llega a guardarse)
         if (_notificaciones is not null)
@@ -144,11 +154,16 @@ public class PermisoService : IPermisoService
             return new PermisoResultado(ResultadoPermiso.NoEncontrado, "La solicitud no existe.");
         }
 
+        var anterior = ValoresAuditados(solicitud, incluirMotivo: true);
         var rechazada = solicitud.Rechazar(adminId, motivo, _reloj.GetUtcNow().UtcDateTime);
         if (rechazada != ResultadoTransicion.Ok)
         {
             return Rechazo(rechazada);
         }
+
+        // RF-AUD-02
+        _auditoria.Registrar(adminId, AccionesAuditoria.RechazarSolicitud, EntidadesAuditadas.SolicitudPermiso,
+            solicitud.Id, anterior, ValoresAuditados(solicitud, incluirMotivo: true));
 
         // RF-NOT-02: el solicitante recibe el resultado y el motivo
         if (_notificaciones is not null)
@@ -181,6 +196,18 @@ public class PermisoService : IPermisoService
         }
 
         return new PermisoResultado(ResultadoPermiso.Ok, Solicitud: ADto(solicitud));
+    }
+
+    private static Dictionary<string, object?> ValoresAuditados(SolicitudPermiso s, bool incluirMotivo = false)
+    {
+        var valores = new Dictionary<string, object?>
+        {
+            ["estado"] = s.Estado,
+            ["solicitanteId"] = s.SolicitanteId,
+            ["permiso"] = s.Permiso
+        };
+        if (incluirMotivo) valores["motivoRechazo"] = s.MotivoRechazo;
+        return valores;
     }
 
     private static PermisoResultado Rechazo(ResultadoTransicion transicion) => transicion switch

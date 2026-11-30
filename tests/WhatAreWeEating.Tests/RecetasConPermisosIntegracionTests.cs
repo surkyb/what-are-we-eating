@@ -22,7 +22,7 @@ public class RecetasConPermisosIntegracionTests
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
         var contexto = new AppDbContext(opciones);
-        var permisos = new PermisoService(contexto, TimeProvider.System);
+        var permisos = new PermisoService(contexto, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System));
         var recetas = new RecetaService(contexto, permisos);
         var escenario = new Escenario(recetas, permisos, Guid.NewGuid(), Guid.NewGuid());
 

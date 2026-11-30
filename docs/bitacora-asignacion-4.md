@@ -11,6 +11,10 @@ El texto de esta bitácora lo redacta el agente (Claude Code) durante el trabajo
 3. **Decisiones de diseño.** Pedí las alternativas con ejemplos de las entidades y operaciones del proyecto, con la recomendación del agente, sus limitaciones y lo que tendría que defender.
 4. **Condiciones para implementar** (sección 3): revisar los cambios de cada etapa antes de su commit y confirmar que sus pruebas pasan; no crear el tag ni hacer push sin mi autorización expresa; conservar los archivos sin seguimiento y los cambios existentes; no eliminar volúmenes de Docker; no agregar decisiones que no sean necesarias para cumplir los requisitos.
 
+5. **Implementación por etapas.** Tras aprobar la decisión B: «Puedes continuar con las etapas de implementación según las decisiones acordadas». Sobre la etapa 1 pedí un resumen de los cambios y el estado de git antes de su commit, y que no hubiera commit sin mi aprobación.
+6. **Revisión de la etapa 2.** Después de aprobar el commit de la etapa 1, pedí preparar la etapa 2 para revisarla, con las etapas 3 y 4 fuera del índice, conservando mis tres archivos sin seguimiento y sin commit, push ni tag; también pedí que se me mostraran los archivos incluidos, lo implementado y las pruebas superadas.
+7. **Pruebas de fallo del historial.** Antes de aprobar la etapa 2, pedí agregar las pruebas que faltaban para comprobar que, si falla el registro de auditoría, tampoco se guardan el rechazo, la subida ni la eliminación del documento; ver los resultados y cómo quedaba la etapa preparada, sin commit.
+
 ## 2. Comprobación de la base (ejecutada por el agente, 2026-11-29)
 
 - `HEAD` de la rama, tag local `asignacion-3` y tag del remoto: el mismo commit, `6c2b47d40beb639d14e5f1dc521704fb4d21890e`. Sin archivos distintos.
@@ -66,7 +70,7 @@ Aprobé:
 
 ## 4. Trabajo delegado y verificaciones
 
-### Etapa 1 — Modelo, registro y protección (revisión del estudiante en curso)
+### Etapa 1 — Modelo, registro y protección (commit `5b756`, aprobado por el estudiante)
 
 **Entregado por el agente:**
 
@@ -89,7 +93,34 @@ Todavía ninguna operación de negocio registra eventos.
 
 - Ejecutó `git status --short` y `git diff --cached` y compartió la salida.
 - Revisó la versión preparada de esta bitácora, consideró adecuadas la estructura y la separación entre su participación y el trabajo del agente, y pidió comprobar las citas y actualizar el estado de esta etapa.
-- Todavía no consta su revisión técnica del código y de las pruebas, ni que haya ejecutado la suite.
+- Aprobó el commit de esta etapa. Antes del commit, el agente repitió la suite sobre una copia aislada del contenido preparado: 141 de 141.
+- No consta su revisión técnica del código y de las pruebas, ni que haya ejecutado la suite.
+
+### Etapa 2 — Solicitudes y documentos (pendiente de revisión del estudiante; sin commit)
+
+**Entregado por el agente:**
+
+- Registro de auditoría al aprobar y rechazar una solicitud (RF-AUD-02) y al subir y eliminar un documento (RF-AUD-03). Cada registro se guarda en el mismo guardado que el cambio.
+- Catálogo de entidades y acciones auditadas en Core (`CatalogoAuditoria`). Ya declara las de usuarios, que todavía no usa ninguna operación.
+- `Documento.Eliminado` como token de concurrencia: la eliminación que pierde responde 404. Migración `ConcurrenciaEnEliminacionDeDocumento`, sin operaciones sobre la base.
+- `PermisoService` y `DocumentoService` exigen el servicio de auditoría.
+- Paquete `Microsoft.EntityFrameworkCore.Sqlite` solo en el proyecto de pruebas (decisión F).
+- Pruebas: `AuditoriaPermisosTests` y `AuditoriaDocumentosTests`, 11 casos, con apoyo común en `AuditoriaPruebas`. En las pruebas existentes cambió la forma de construir los servicios; sus comprobaciones no cambiaron.
+
+**Verificaciones ejecutadas por el agente sobre una copia aislada de esta etapa:**
+
+- Compilación completa: 0 advertencias, 0 errores.
+- `dotnet test WhatAreWeEating.slnx`: 152 de 152.
+- Sin el token de concurrencia falló la prueba de las dos eliminaciones (148 de 149, antes de agregar las tres pruebas de fallo del historial); al restaurarlo volvieron a pasar las 149.
+- Con un fallo de escritura del historial provocado en SQLite (un disparador que rechaza la inserción), el cambio de negocio no se guarda:
+  - Aprobación: la solicitud sigue `Pendiente` y no se concede el permiso.
+  - Rechazo: la solicitud sigue `Pendiente`, sin motivo, sin quien la resolvió y sin fecha de resolución.
+  - Subida: respuesta `AlmacenamientoNoDisponible`, sin fila del documento y sin archivo en la carpeta.
+  - Eliminación: el documento sigue sin eliminar y sin fecha de eliminación.
+- Para comprobar que las pruebas de rechazo, subida y eliminación detectan un guardado separado, el agente modificó temporalmente en una copia aislada cada operación, una a la vez, para que guardara el cambio antes de registrar la auditoría. En los tres casos falló su prueba; en la eliminación falló además la de las dos eliminaciones. Con el código restaurado: 152 de 152.
+- `dotnet ef migrations has-pending-model-changes`: sin cambios pendientes.
+
+**Sin comprobar:** SQL Server; dos resoluciones simultáneas de una solicitud con auditoría (SQLite no actualiza `RowVersion`). En el rechazo y la eliminación, el error de escritura del historial llega como excepción desde el servicio; la respuesta HTTP de ese caso no se probó.
 
 ## 5. Hallazgos sobre el trabajo del agente
 
@@ -100,3 +131,10 @@ Todavía ninguna operación de negocio registra eventos.
 - **Qué estaba mal:** un usuario nunca activado ya tiene `Activo = false`. Al desactivarlo, `activo` no cambia, pero `UsuarioAdminService.DesactivarAsync` llena `FechaActivacion`, y eso impide que se active por el flujo público. El registro propuesto habría mostrado una operación sin cambio.
 - **Cómo se detectó:** lo detectó el propio agente al releer el código y su propuesta, antes de implementar. No lo detectó el estudiante.
 - **Corrección:** propuso registrar `estadoCuenta`, derivado de `Activo` y `FechaActivacion` (decisión A). Corrigió el diseño; todavía no hay código ni prueba de este caso.
+
+### Hallazgo 2 — El paquete propuesto traía una dependencia vulnerable
+
+- **Qué devolvió el agente:** en la decisión F propuso `Microsoft.EntityFrameworkCore.Sqlite` sin advertir sobre sus dependencias.
+- **Qué estaba mal:** la versión 10.0.8 trae `SQLitePCLRaw.lib.e_sqlite3` 2.1.11, con una vulnerabilidad de gravedad alta conocida (GHSA-2m69-gcr7-jv3q).
+- **Cómo se detectó:** aviso `NU1903` al agregar el paquete y al compilar.
+- **Corrección:** el agente fijó `SQLitePCLRaw.lib.e_sqlite3` 2.1.14 en el proyecto de pruebas. La compilación completa volvió a 0 advertencias.

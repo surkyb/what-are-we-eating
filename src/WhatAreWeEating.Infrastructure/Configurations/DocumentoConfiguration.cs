@@ -17,7 +17,8 @@ public class DocumentoConfiguration : IEntityTypeConfiguration<Documento>
         builder.Property(d => d.FechaSubida).IsRequired();
         builder.Property(d => d.PropietarioId).IsRequired();
         builder.Property(d => d.ClaveAlmacenamiento).IsRequired().HasMaxLength(64);
-        builder.Property(d => d.Eliminado).IsRequired();
+        // Dos eliminaciones simultáneas no pueden aceptarse las dos; solo cambia de false a true, nunca vuelve
+        builder.Property(d => d.Eliminado).IsRequired().IsConcurrencyToken();
 
         builder.HasIndex(d => d.PropietarioId);
 

@@ -48,7 +48,7 @@ public class NotificacionesTests
         contexto.Usuarios.AddRange(e.Admin1, e.Admin2, e.Ana, e.Beto, Nuevo("AdminInactivo", RolUsuario.Administrador, activo: false));
         contexto.SaveChanges();
 
-        var permisos = new PermisoService(contexto, TimeProvider.System, e.Notificaciones);
+        var permisos = new PermisoService(contexto, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System), e.Notificaciones);
         return new Escenario
         {
             Contexto = contexto, Admin1 = e.Admin1, Admin2 = e.Admin2, Ana = e.Ana, Beto = e.Beto,

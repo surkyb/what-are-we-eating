@@ -89,6 +89,7 @@ namespace WhatAreWeEating.Infrastructure.Migrations
                         .HasColumnType("nvarchar(64)");
 
                     b.Property<bool>("Eliminado")
+                        .IsConcurrencyToken()
                         .HasColumnType("bit");
 
                     b.Property<DateTime?>("FechaEliminacion")

@@ -17,6 +17,12 @@ public sealed record ElementoCatalogoDto(Guid Id, string Nombre, string? UnidadB
 
 public sealed record DespensaItemDto(Guid IngredienteId, string Nombre, decimal CantidadDisponible, string Unidad);
 
+public sealed record FilaAprobacionCategoria(
+    Guid CategoriaId, string Categoria, int Total, int Publicadas, int Rechazadas, int EnRevision, decimal? TasaAprobacion);
+
+public sealed record ReporteAprobacionPorCategoria(
+    DateOnly? Desde, DateOnly? Hasta, int Total, IReadOnlyList<FilaAprobacionCategoria> Filas);
+
 public sealed record Resultado<T>(ResultadoReceta Codigo, T? Valor = default, string? Mensaje = null)
 {
     public bool Exito => Codigo == ResultadoReceta.Ok;
@@ -52,4 +58,11 @@ public interface IRecetaService
 
     // 8. Requiere el permiso concedido por Gestión de permisos (recetas.consultar-preparables)
     Task<Resultado<IReadOnlyList<RecetaDto>>> ListarPreparablesAsync(Guid usuarioId, CancellationToken ct = default);
+
+    /// <summary>
+    /// 9. Reporte del negocio (RF-REP-02): ¿qué categorías producen recetas que el Administrador aprueba y cuáles se rechazan?
+    /// Una fila por categoría; el Estándar solo cuenta sus recetas; <paramref name="hasta"/> es inclusiva.
+    /// </summary>
+    Task<ReporteAprobacionPorCategoria> ReporteAprobacionPorCategoriaAsync(
+        Guid usuarioId, RolUsuario rol, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default);
 }

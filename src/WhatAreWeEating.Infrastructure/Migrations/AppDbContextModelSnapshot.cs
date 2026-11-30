@@ -53,6 +53,9 @@ namespace WhatAreWeEating.Infrastructure.Migrations
                     b.Property<DateTime?>("FechaEnvio")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("FechaUltimoIntento")
+                        .HasColumnType("datetime2");
+
                     b.Property<int>("Intentos")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
@@ -62,6 +65,8 @@ namespace WhatAreWeEating.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Estado");
 
                     b.ToTable("CorreosEnCola", (string)null);
                 });
@@ -107,6 +112,46 @@ namespace WhatAreWeEating.Infrastructure.Migrations
                     b.HasIndex("PropietarioId");
 
                     b.ToTable("Documentos", (string)null);
+                });
+
+            modelBuilder.Entity("WhatAreWeEating.Core.Entities.Notificacion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaLectura")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Leida")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Mensaje")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Titulo")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UsuarioId", "Leida");
+
+                    b.ToTable("Notificaciones", (string)null);
                 });
 
             modelBuilder.Entity("WhatAreWeEating.Core.Entities.PermisoConcedido", b =>
@@ -267,6 +312,11 @@ namespace WhatAreWeEating.Infrastructure.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<bool>("CorreoNotificacionesActivo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
                     b.Property<DateTime?>("FechaActivacion")
                         .HasColumnType("datetime2");
 
@@ -397,6 +447,11 @@ namespace WhatAreWeEating.Infrastructure.Migrations
                         .HasColumnType("nvarchar(30)")
                         .HasDefaultValue("Borrador");
 
+                    b.Property<DateTime>("FechaCreacion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
                     b.Property<string>("ImagenUrl")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -417,6 +472,8 @@ namespace WhatAreWeEating.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CategoriaId");
+
+                    b.HasIndex("FechaCreacion");
 
                     b.ToTable("Recetas", (string)null);
                 });
@@ -450,6 +507,15 @@ namespace WhatAreWeEating.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("PropietarioId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("WhatAreWeEating.Core.Entities.Notificacion", b =>
+                {
+                    b.HasOne("WhatAreWeEating.Core.Entities.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

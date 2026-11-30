@@ -32,6 +32,12 @@ public class RecetaConfiguration : IEntityTypeConfiguration<Receta>
             .HasDefaultValue(EstadoReceta.Borrador)
             .IsRequired();
 
+        builder.Property(r => r.FechaCreacion)
+            .IsRequired()
+            .HasDefaultValueSql("SYSUTCDATETIME()");
+
+        builder.HasIndex(r => r.FechaCreacion);
+
         builder.HasOne(r => r.Categoria)
             .WithMany(c => c.Recetas)
             .HasForeignKey(r => r.CategoriaId)

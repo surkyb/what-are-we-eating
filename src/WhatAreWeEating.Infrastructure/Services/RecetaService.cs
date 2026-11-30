@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using WhatAreWeEating.Core.Entities;
 using WhatAreWeEating.Core.Enums;
 using WhatAreWeEating.Core.Interfaces;
 using WhatAreWeEating.Core.Permisos;
@@ -13,11 +14,13 @@ public class RecetaService : IRecetaService
 {
     private readonly AppDbContext _context;
     private readonly IPermisoService _permisos;
+    private readonly INotificacionService? _notificaciones;
 
-    public RecetaService(AppDbContext context, IPermisoService permisos)
+    public RecetaService(AppDbContext context, IPermisoService permisos, INotificacionService? notificaciones = null)
     {
         _context = context;
         _permisos = permisos;
+        _notificaciones = notificaciones;
     }
 
     // ---- Catálogos de apoyo ----
@@ -142,6 +145,9 @@ public class RecetaService : IRecetaService
             return new(resultado, Mensaje: MensajeDe(resultado));
         }
 
+        // RF-NOT-03: la transición válida dispara la notificación; se guarda junto con el cambio de estado
+        await NotificarTransicionAsync(receta, destino, actorId, ct);
+
         await _context.SaveChangesAsync(ct);
         return new(ResultadoReceta.Ok, ADto(receta));
     }
@@ -233,7 +239,92 @@ public class RecetaService : IRecetaService
         return new(ResultadoReceta.Ok, preparables);
     }
 
+    // ---- 9. Reporte: tasa de aprobación por categoría (RF-REP-02) ----
+
+    public async Task<ReporteAprobacionPorCategoria> ReporteAprobacionPorCategoriaAsync(
+        Guid usuarioId, RolUsuario rol, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default)
+    {
+        var consulta = _context.Recetas.AsNoTracking().AsQueryable();
+
+        // RF-REP-04: un Estándar solo agrega las recetas de las que es autor
+        if (rol != RolUsuario.Administrador)
+        {
+            consulta = consulta.Where(r => r.AutorId == usuarioId);
+        }
+
+        // RF-REP-05: rango inclusivo sobre la fecha de creación
+        if (desde is not null)
+        {
+            var inicio = desde.Value.ToDateTime(TimeOnly.MinValue);
+            consulta = consulta.Where(r => r.FechaCreacion >= inicio);
+        }
+
+        if (hasta is not null && hasta < DateOnly.MaxValue)  // el último día posible no tiene "día siguiente": no hay nada que recortar
+        {
+            var finExclusivo = hasta.Value.AddDays(1).ToDateTime(TimeOnly.MinValue);
+            consulta = consulta.Where(r => r.FechaCreacion < finExclusivo);
+        }
+
+        // RF-REP-02/03: una fila por categoría, agregada en el motor de datos
+        var filas = await consulta
+            .GroupBy(r => new { r.CategoriaId, r.Categoria.Nombre })
+            .Select(g => new
+            {
+                g.Key.CategoriaId,
+                g.Key.Nombre,
+                Total = g.Count(),
+                // A Archivada solo se llega desde Publicada: esa receta fue aprobada y sigue contando como tal
+                Publicadas = g.Count(r => r.Estado == EstadoReceta.Publicada || r.Estado == EstadoReceta.Archivada),
+                Rechazadas = g.Count(r => r.Estado == EstadoReceta.Rechazada),
+                EnRevision = g.Count(r => r.Estado == EstadoReceta.EnRevision)
+            })
+            .ToListAsync(ct);
+
+        var resultado = filas
+            .OrderBy(f => f.Nombre)
+            .Select(f =>
+            {
+                var decididas = f.Publicadas + f.Rechazadas;
+                decimal? tasa = decididas == 0 ? null : Math.Round((decimal)f.Publicadas / decididas, 4);
+                return new FilaAprobacionCategoria(f.CategoriaId, f.Nombre, f.Total, f.Publicadas, f.Rechazadas, f.EnRevision, tasa);
+            })
+            .ToList();
+
+        return new ReporteAprobacionPorCategoria(desde, hasta, resultado.Sum(f => f.Total), resultado);
+    }
+
     // ---- Apoyo ----
+
+    private async Task NotificarTransicionAsync(Receta receta, EstadoReceta destino, Guid actorId, CancellationToken ct)
+    {
+        if (_notificaciones is null)
+        {
+            return;
+        }
+
+        switch (destino)
+        {
+            case EstadoReceta.EnRevision:
+                await _notificaciones.NotificarAAdministradoresAsync(
+                    TiposNotificacion.RecetaEnRevision,
+                    "Receta pendiente de revisión",
+                    $"La receta '{receta.Nombre}' fue enviada a revisión.",
+                    excluirUsuarioId: actorId, cancellationToken: ct);
+                break;
+
+            case EstadoReceta.Publicada:
+                await _notificaciones.NotificarAsync(
+                    receta.AutorId, TiposNotificacion.RecetaPublicada,
+                    "Receta publicada", $"Tu receta '{receta.Nombre}' fue publicada.", ct);
+                break;
+
+            case EstadoReceta.Rechazada:
+                await _notificaciones.NotificarAsync(
+                    receta.AutorId, TiposNotificacion.RecetaRechazada,
+                    "Receta rechazada", $"Tu receta '{receta.Nombre}' fue rechazada. Motivo: {receta.MotivoRechazo}", ct);
+                break;
+        }
+    }
 
     private async Task<IReadOnlyList<RecetaDto>> ListarAsync(System.Linq.Expressions.Expression<Func<Receta, bool>> filtro, CancellationToken ct)
     {

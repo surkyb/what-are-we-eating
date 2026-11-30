@@ -17,6 +17,9 @@ public class Receta
 
     public EstadoReceta Estado { get; set; } = EstadoReceta.Borrador;
 
+    /// <summary>Fecha de creación; el reporte del negocio filtra por rango sobre ella (RF-REP-05).</summary>
+    public DateTime FechaCreacion { get; set; } = DateTime.UtcNow;
+
     /// <summary>Motivo escrito por el Administrador al pasar a Rechazada.</summary>
     public string? MotivoRechazo { get; set; }
 

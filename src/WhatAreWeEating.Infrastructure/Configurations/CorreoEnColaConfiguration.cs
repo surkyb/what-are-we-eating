@@ -34,6 +34,11 @@ public class CorreoEnColaConfiguration : IEntityTypeConfiguration<CorreoEnCola>
         builder.Property(c => c.FechaEnvio)
             .IsRequired(false);
 
+        builder.Property(c => c.FechaUltimoIntento)
+            .IsRequired(false);
+
+        builder.HasIndex(c => c.Estado);
+
         builder.Property(c => c.Intentos)
             .IsRequired()
             .HasDefaultValue(0);

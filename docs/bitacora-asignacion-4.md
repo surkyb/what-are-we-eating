@@ -23,6 +23,9 @@ El texto de esta bitácora lo redacta el agente (Claude Code) durante el trabajo
 14. **Aprobación de la etapa 3.** «Apruebo el commit de la etapa 3 con el contenido del árbol `b6d60a0`». Pedí hacer únicamente ese commit, sin la etapa 4 ni mis tres archivos y sin push ni tag; dejar documentadas las comprobaciones pendientes de SQL Server y de la aplicación levantada para la integración final, y pasar después a revisar la etapa 4.
 15. **Preparación de la etapa 4.** «Parte del commit `a9378`, repite las pruebas en una copia aislada y actualiza la cifra de pruebas de la bitácora». Pedí además que los títulos de la etapa 2 y de la mejora reflejaran sus commits, incluir los cambios pendientes de la bitácora de las etapas anteriores sin reescribir sus registros, dejar fuera mis tres archivos sin seguimiento, no hacer commit, push ni tag, y mostrarme los archivos, los cambios, las pruebas y las limitaciones.
 16. **Pruebas de los filtros sobre la ruta.** «Sí, agrega las pruebas de los filtros directamente sobre la ruta. Comprueba que cada filtro y sus combinaciones devuelvan los registros correctos, incluyendo usuario, entidad, identificador y fechas». Pedí no cambiar el código de la aplicación si las pruebas confirmaban que funciona, no modificar el alcance de la etapa ni mis tres archivos, repetir la suite completa en una copia aislada y revisar los resultados y el diff, sin commit, push ni tag.
+17. **Aprobación de la etapa 4.** «Apruebo el commit de la etapa 4 con el contenido exacto del árbol `c32cf97`». Pedí hacer únicamente ese commit, sin mis tres archivos y sin push ni tag, y pasar después a la integración final, el README y la bitácora.
+18. **Integración final.** El agente propuso un plan y lo aprobé: «Empieza la integración usando un proyecto de Docker independiente y sin tocar los volúmenes existentes». Condiciones: no abrir ni mostrar mi `.env` ni guardar secretos en el repositorio; no detener ni borrar contenedores o volúmenes existentes; ante un error de la aplicación, detenerse antes de modificar el código y mostrarme la reproducción, la causa y la corrección propuesta; sin commit, push ni tag sin mi aprobación; registrar en la bitácora las pruebas ejecutadas, las que pasaron y las pendientes. Prioridad: SQL Server y persistencia de los registros; después autenticación, eventos, filtros y concurrencia; luego README y bitácora. Sin funcionalidades nuevas.
+19. **Corrección de los dos errores de concurrencia.** El agente mostró la reproducción, la causa y la corrección propuesta de cada uno, con el límite de la segunda, y preguntó: «¿Preparo la corrección de los errores, con sus pruebas y sin commit?». Respondí: «Sí, ambos».
 
 ## 2. Comprobación de la base (ejecutada por el agente, 2026-11-29)
 
@@ -238,7 +241,7 @@ Posterior al commit `62fb2` de la etapa 2.
   - Códigos y cuerpos de las respuestas, incluidas las de un rechazo y una eliminación cuando falla la escritura del historial.
   - El aviso de borrado fallido en el log del contenedor.
 
-### Etapa 4 — Consulta e inmutabilidad (pendiente de revisión del estudiante; sin commit)
+### Etapa 4 — Consulta e inmutabilidad (commit `6b7d4`, aprobado por el estudiante)
 
 **Entregado por el agente:** `GET /admin/auditoria` con los filtros de la decisión D, la operación nueva `ConsultarAuditoria` (solo Administrador, sin modificar las existentes), comprobación del rol también en el servicio, y pruebas de filtros, límites del rango, entradas inválidas, autorización e inmutabilidad (`AuditoriaConsultaTests` y `AuditoriaInmutabilidadTests`, 39 casos, 17 de ellos agregados en la revisión, hallazgo 7). La validación del rango de fechas es la misma de los reportes.
 
@@ -264,6 +267,66 @@ Posterior al commit `62fb2` de la etapa 2.
 - El control de `AppDbContext` actúa al guardar entidades; no detiene `ExecuteUpdate`, `ExecuteDelete` ni SQL directo. La protección es de la aplicación: quien tenga acceso a la base de datos puede alterar el historial.
 - Sin comprobar: SQL Server, incluida la traducción de los filtros y el orden; la aplicación levantada, con un token real, el middleware y las respuestas 401 y 403.
 - Falta documentar en el README cómo provocar cada evento y consultar con cada filtro.
+
+### Integración final con SQL Server (ejecutada por el agente; pendiente de revisión del estudiante)
+
+**Entorno:** copias obtenidas con `git archive`, sin archivo `.env`; secretos aleatorios generados fuera del repositorio; proyecto de Compose propio `waw-a4-integ` (puerto 5328) y un proyecto auxiliar `waw-a4-base` (puerto 5329) con la versión `asignacion-3`, para comparar. Los volúmenes de ambos son nuevos. No se detuvieron ni borraron contenedores o volúmenes que ya existían. Las comprobaciones se hicieron con scripts temporales que no forman parte del proyecto, por HTTP contra la aplicación levantada y con consultas a SQL Server. El código probado es el del commit `6b7d4`; no se modificó.
+
+**Migraciones con datos anteriores — pasó.** Se levantó `asignacion-3` (13 migraciones) y se crearon 6 usuarios, un documento, una solicitud pendiente y códigos de recuperación, incluidos uno propio y uno forzado sin usar. Al actualizar a `6b7d4` sobre los mismos volúmenes se aplicaron las 3 migraciones de la asignación (16 en total). Los conteos de usuarios, documentos, solicitudes, códigos y correos no cambiaron; el historial quedó vacío, los 7 códigos sin origen y la tabla de auditoría sin claves foráneas. Después se aprobó la solicitud antigua, se eliminó el documento antiguo y se usaron los dos códigos antiguos: ambos restablecimientos quedaron con `iniciadoPor: Desconocido`.
+
+**Persistencia — pasó.** La huella del historial completo, leído de la base y por la API, fue idéntica antes y después de `docker compose restart` y de `docker compose down` sin `-v` seguido de `up`, con contenedores nuevos. Se comprobó dos veces: con 4 registros y, al terminar las pruebas, con 399.
+
+**Autenticación, eventos, secretos e inmutabilidad — pasó, 36 de 36.** Con tokens reales: 401 sin token, con un token ilegible, con una sesión real firmada con otra clave, tras cerrar sesión, tras desactivar la cuenta y tras forzar el restablecimiento; 403 para un Estándar en el historial y en las operaciones de administración probadas. Cada tipo de evento dejó un solo registro con actor, entidad, valores y fecha UTC esperados, y las operaciones rechazadas o sin cambio que se probaron no dejaron registro. No se encontró ninguno de los valores secretos buscados (contraseñas, hashes, códigos, tokens de activación, claves de almacenamiento y claves de prueba) en el historial, en su respuesta ni en el log de la API; en la primera ejecución fueron 53 valores, y la salida conservada de la segunda no muestra su cantidad. `POST`, `PUT`, `PATCH` y `DELETE` sobre el historial respondieron 404 o 405. En la primera ejecución pasaron 33 de 35: las dos fallas eran expectativas equivocadas del script (el valor anterior de un rechazo incluye `motivoRechazo` nulo, y la aplicación no restringe tipos de archivo). Se corrigieron y se repitió completo.
+
+**Filtros — pasó, 31 de 31.** Cada filtro y varias combinaciones devolvieron lo mismo, y en el mismo orden, que una consulta SQL escrita aparte. Los límites de fecha, incluido el último instante del día, se probaron con 4 filas de 2001 insertadas directamente en la base de prueba y borradas después. Los 13 filtros inválidos, incluidos textos de 5000 caracteres, respondieron 400 con mensaje.
+
+**Todo o nada con el historial caído — pasó, 10 de 10.** Con un disparador temporal que rechazaba la escritura del historial, ninguna de las 9 operaciones auditadas guardó cambios, correos, códigos usados ni sesiones revocadas, y la subida no dejó archivo. La subida respondió 503; las otras ocho, 500 con el mensaje genérico. Ninguna respuesta mostró detalles internos. El disparador se retiró.
+
+**Entradas largas — pasó, 16 de 16.** Textos de 5000 caracteres en registro, acceso, recuperación, activación, cambio de contraseña, solicitud, motivo y rol dieron 4xx sin registro; un motivo largo con acentos y emoji quedó igual en el historial; un nombre y un tipo de archivo de 1000 caracteres se guardaron recortados y el historial coincide con lo guardado. No se probaron las entradas de recetas.
+
+**Concurrencia — un error.** Se lanzaron peticiones simultáneas con desfases aleatorios. En la primera ronda, de 12 repeticiones en cada uno de 17 escenarios:
+
+- Dos aprobaciones de la misma solicitud: una respondió 500 en 8 de 12 (error 1).
+- Dos desactivaciones y dos reactivaciones: el script esperaba un registro por cada 200. Una repetición sobre una cuenta que ya está en ese estado responde 200 sin registro (decisión A), como se confirmó con peticiones una tras otra. Corregida la expectativa, ambos escenarios y tres más (restablecimiento forzado contra inicio de sesión y contra cambio de contraseña, y desactivación contra activación) pasaron en 20 repeticiones.
+- Los otros 14 escenarios pasaron: aprobación contra rechazo; dos eliminaciones de documento; dos restablecimientos forzados; cambio de rol contra desactivación y contra forzado; desactivación contra forzado, inicio de sesión, activación, restablecimiento, cambio de contraseña y preferencias; forzado contra inicio de sesión y contra cambio de contraseña, y cinco inicios de sesión simultáneos.
+- En las repeticiones que pasaron no quedó una cuenta desactivada activa o con sesiones, ni una sesión sin revocar tras un forzado, ni se pudo entrar con una contraseña invalidada. El 409 del segundo restablecimiento forzado se observó; el de un cambio de rol que pierde contra un forzado, no.
+- El log no registró interbloqueos. Sus únicos errores SQL fueron los del error 1. Las peticiones simultáneas no garantizan recorrer todos los órdenes posibles.
+
+**Errores de la aplicación encontrados.** Los dos se reprodujeron también en `asignacion-3`. Al encontrarlos no se modificó el código; la corrección posterior se describe más abajo.
+
+1. **Dos aprobaciones simultáneas responden 500 a la que pierde.** En `asignacion-3` ocurrió en 9 de 12. La solicitud queda `Aplicada`, con un solo permiso concedido y, en `6b7d4`, un solo registro. Causa: ambas leen la solicitud `Pendiente`; la que pierde falla al insertar el permiso por el índice único `IX_PermisosConcedidos_UsuarioId_Permiso` (error 2601), antes de que se detecte el conflicto de `RowVersion`, y `PermisoService` solo trata `DbUpdateConcurrencyException`. Las pruebas sobre la base en memoria y SQLite no lo mostraron.
+2. **Las contraseñas incorrectas simultáneas no se cuentan y no bloquean la cuenta (RF-CA-19).** En `6b7d4`, 4 simultáneas contaron 1 y 20 contaron 2, sin bloqueo; una tras otra, 5 bloquean. En `asignacion-3`, 4 contaron 1 y 20 contaron 1 y 2, sin bloqueo. Causa: cada petición lee el contador y guarda el valor leído más uno; el contador no es token de concurrencia ni se incrementa en la base.
+
+**Pendiente:**
+
+- Las secciones «Auditoría» y «Pruebas» del README y la comparación entre un registro real y un commit.
+- El aviso de borrado fallido en el log del contenedor.
+- El MailWorker y las entradas largas de recetas no se probaron en esta integración.
+
+### Corrección de los errores de concurrencia (preparada por el agente; pendiente de revisión del estudiante)
+
+**Pruebas antes de corregir.** Se escribieron 5 pruebas sobre SQLite. Sin los cambios fallaron 4 por las mismas causas vistas en SQL Server (choque con el índice único; un intento contado en lugar de dos). La quinta, que comprueba que se vuelve a contar tras vencer el bloqueo, es de control y ya pasaba. En las pruebas del bloqueo, el segundo intento se completa mientras el primero verifica la contraseña.
+
+**Cambios:**
+
+- `PermisoService`: si el guardado falla con `DbUpdateException`, se relee la solicitud. Si ya no está `Pendiente`, responde 409 «La solicitud ya fue resuelta por otra operación.»; si sigue `Pendiente`, el error continúa, como cuando el historial no está disponible.
+- `SesionService`: el intento fallido se suma, y bloquea al llegar a 5, en una sola instrucción que la base calcula sobre el valor guardado y que no actúa si la cuenta ya está bloqueada. La respuesta sigue siendo 401.
+
+**Una prueba que dejó de probar su cruce.** `Login_ConPasswordIncorrectaCruzadoConUnCambioDeRol` provocaba el cambio de rol justo antes de `SaveChanges`, que el intento fallido ya no usa. La suite pasó (244 de 244) aunque el cruce no ocurría. El agente lo detectó al revisar qué pruebas dependían de ese punto, lo movió antes del `UPDATE` y añadió la comprobación del rol, para que la prueba falle si el cruce no ocurre.
+
+**Copia aislada:** 0 advertencias y 244 de 244. Se quitó o alteró cada parte de las correcciones en 7 mutaciones y todas hicieron fallar pruebas.
+
+**SQL Server,** con la aplicación reconstruida sobre los mismos volúmenes:
+
+- El historial (402 registros) quedó idéntico antes y después de actualizar.
+- Dos aprobaciones simultáneas: 60 repeticiones adicionales, todas con un 200 y un 409 y un solo registro.
+- Concurrencia: los 17 escenarios sin incumplimientos en 20 repeticiones cada uno. El 409 de un cambio de rol que pierde contra un restablecimiento forzado tampoco se observó.
+- Contraseñas incorrectas simultáneas: 4 (20 repeticiones) contaron 4; 5 (20 repeticiones) y 20 (10 repeticiones) bloquearon la cuenta. Todas las incorrectas respondieron 401, y después la contraseña correcta recibió 423 en las cuentas bloqueadas y 200 en las demás.
+- Autenticación y eventos 36 de 36 (2908 valores secretos buscados), filtros 31 de 31, todo o nada 10 de 10 y entradas largas con bloqueo 20 de 20. Con el historial caído, aprobar sigue respondiendo 500 sin guardar nada.
+- En la primera repetición, el script de autenticación se detuvo porque intentó registrar correos que ya existían y un filtro combinado eligió datos sin coincidencias (la API y SQL devolvieron cero filas). Se cambiaron los datos que eligen los scripts y se repitieron completos.
+- Los 8 errores no controlados del log de la API desde la reconstrucción son los provocados al bloquear el historial. EF Core sigue anotando en el log el error 2601 de la aprobación que pierde, que ahora se responde con 409. No se registraron interbloqueos.
+
+**Límite:** las peticiones de una ráfaga que pasaron la revisión del bloqueo antes de que la cuenta se bloqueara todavía evalúan su contraseña, incluida una correcta. Impedirlo requiere reservar cada intento antes de verificarlo, un cambio mayor que no se hizo.
 
 ## 5. Hallazgos sobre el trabajo del agente
 
@@ -316,3 +379,10 @@ Posterior al commit `62fb2` de la etapa 2.
 - **Qué faltaba:** ninguna prueba falla si la ruta ignora el usuario, la entidad, el identificador o las fechas, o si intercambia el usuario con el identificador. El Administrador recibiría resultados sin filtrar con la suite en verde.
 - **Cómo se detectó:** lo detectó el agente al preparar la etapa para revisión, alterando la ruta en copias aisladas. Una prueba temporal mostró que la ruta actual filtra correctamente: el defecto está en las pruebas, no en el código.
 - **Corrección:** el estudiante pidió probar los filtros directamente sobre la ruta, solos y combinados. El agente agregó 17 casos que comparan los registros devueltos, sobre datos en los que cada registro se distingue del buscado en una sola condición. No cambió el código de la aplicación. Al repetir las alteraciones, cada pérdida o cruce de un filtro hace fallar casos nuevos.
+
+### Hallazgo 8 — La corrección del bloqueo dejó una prueba sin su cruce
+
+- **Qué devolvió el agente:** al corregir el conteo de intentos fallidos, una suite que pasaba completa (244 de 244).
+- **Qué estaba mal:** `Login_ConPasswordIncorrectaCruzadoConUnCambioDeRol` dependía de un `SaveChanges` que el intento fallido dejó de usar. El cambio de rol ya no ocurría y la prueba pasaba sin comprobar el cruce.
+- **Cómo se detectó:** lo detectó el agente al revisar, antes de presentar la corrección, qué pruebas dependían de ese punto.
+- **Corrección:** el cruce se provoca antes del `UPDATE` del usuario y la prueba comprueba también el rol guardado. La mutación que vuelve a calcular el contador con el valor leído la hace fallar.

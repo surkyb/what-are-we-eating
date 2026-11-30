@@ -56,15 +56,7 @@ public class SesionService : ISesionService
             // Bloqueado: no se suman intentos (RF-CA-19). Se responde igual que cualquier credencial inválida.
             if (usuario is not null && !bloqueado)
             {
-                usuario.IntentosFallidos++;
-
-                if (usuario.IntentosFallidos >= MaxIntentosFallidos)
-                {
-                    usuario.BloqueadoHasta = ahora.Add(DuracionBloqueo);
-                    usuario.IntentosFallidos = 0;
-                }
-
-                await _context.SaveChangesAsync(cancellationToken);
+                await ContarIntentoFallidoAsync(usuario.Id, ahora, cancellationToken);
             }
 
             return new LoginResultado(ResultadoLogin.CredencialesInvalidas, MensajeCredencialesInvalidas);
@@ -107,6 +99,24 @@ public class SesionService : ISesionService
 
         var token = GenerarJwt(sesion);
         return new LoginResultado(ResultadoLogin.Exito, "Inicio de sesión exitoso.", token, sesion.FechaExpiracion);
+    }
+
+    /// <summary>
+    /// Suma el intento y bloquea al llegar al máximo en una sola instrucción, calculada por la base sobre el valor
+    /// guardado: así no se pierden intentos simultáneos. Si otro ya bloqueó la cuenta, no se suma ni se extiende.
+    /// </summary>
+    private Task<int> ContarIntentoFallidoAsync(Guid usuarioId, DateTime ahora, CancellationToken cancellationToken)
+    {
+        DateTime? finDelBloqueo = ahora.Add(DuracionBloqueo);
+
+        return _context.Usuarios
+            .Where(u => u.Id == usuarioId && (u.BloqueadoHasta == null || u.BloqueadoHasta <= ahora))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.BloqueadoHasta,
+                    u => u.IntentosFallidos + 1 >= MaxIntentosFallidos ? finDelBloqueo : u.BloqueadoHasta)
+                .SetProperty(u => u.IntentosFallidos,
+                    u => u.IntentosFallidos + 1 >= MaxIntentosFallidos ? 0 : u.IntentosFallidos + 1),
+                cancellationToken);
     }
 
     public async Task<bool> ValidarSesionAsync(Guid sesionId, CancellationToken cancellationToken = default)

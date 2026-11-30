@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using WhatAreWeEating.Core.Auditoria;
 using WhatAreWeEating.Core.Entities;
 using WhatAreWeEating.Core.Enums;
+using WhatAreWeEating.Core.Interfaces;
 using WhatAreWeEating.Core.Permisos;
 using WhatAreWeEating.Infrastructure;
 using WhatAreWeEating.Infrastructure.Services;
@@ -121,6 +122,36 @@ public class AuditoriaPermisosTests
         Assert.Equal(
             (EstadoSolicitudPermiso.Pendiente, (string?)null, (Guid?)null, (DateTime?)null),
             (guardada.Estado, guardada.MotivoRechazo, guardada.ResueltaPorId, guardada.FechaResolucion));
+    }
+
+    [Fact]
+    public async Task Aprobar_CuandoOtraAprobacionTerminaAntesDeGuardar_RespondeTransicionNoPermitidaSinDuplicar()
+    {
+        // Preparar: en SQL Server la que pierde choca primero con el índice único del permiso concedido
+        using var baseDatos = new BaseSqlite();
+        var solicitante = NuevoUsuario();
+        var admin = NuevoUsuario(RolUsuario.Administrador);
+        var solicitud = SolicitudPermiso.Crear(solicitante.Id, Permiso, Ahora.UtcDateTime);
+        using (var siembra = baseDatos.Contexto())
+        {
+            siembra.AddRange(solicitante, admin, solicitud);
+            siembra.SaveChanges();
+        }
+        var carrera = new AntesDeGuardar(async () =>
+        {
+            using var otra = baseDatos.Contexto();
+            await Servicio(otra).AprobarAsync(admin.Id, solicitud.Id);
+        });
+        using var contexto = new AppDbContext(baseDatos.Opciones(carrera));
+
+        // Actuar
+        var segunda = await Servicio(contexto).AprobarAsync(admin.Id, solicitud.Id);
+
+        // Verificar
+        using var lectura = baseDatos.Contexto();
+        Assert.Equal(
+            (ResultadoPermiso.TransicionNoPermitida, 1, 1),
+            (segunda.Resultado, await lectura.PermisosConcedidos.CountAsync(), await lectura.RegistrosAuditoria.CountAsync()));
     }
 
     private static AppDbContext NuevoContexto()

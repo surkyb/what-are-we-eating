@@ -49,16 +49,18 @@ public sealed class ConflictoDeConcurrenciaTests : IDisposable
     {
         // Preparar
         var usuario = Sembrar();
-        var cruce = AntesDeGuardarla(CambiarRol(usuario.Id));
+        // El intento fallido se cuenta con una instrucción directa, sin SaveChanges: el cruce va justo antes de ella
+        var cruce = new AntesDeActualizarAlUsuario(CambiarRol(usuario.Id));
 
         // Actuar
         var respuesta = await EnviarAsync(cruce, "POST", "/auth/login",
             new { correo = usuario.Correo, password = "Incorrecta123" });
 
-        // Verificar
+        // Verificar: el rol confirma que el cruce ocurrió y no se perdió
+        var guardado = await GuardadoAsync(usuario.Id);
         Assert.Equal(
-            (401, Mensaje("Correo o contraseña incorrectos."), 1),
-            (respuesta.Codigo, respuesta.Cuerpo, (await GuardadoAsync(usuario.Id)).IntentosFallidos));
+            (401, Mensaje("Correo o contraseña incorrectos."), 1, RolUsuario.Administrador),
+            (respuesta.Codigo, respuesta.Cuerpo, guardado.IntentosFallidos, guardado.Rol));
     }
 
     [Fact]
@@ -687,6 +689,24 @@ public sealed class ConflictoDeConcurrenciaTests : IDisposable
             {
                 Orden.Add(escritura.Groups[1].Value);
             }
+        }
+    }
+
+    private sealed class AntesDeActualizarAlUsuario(Func<Task> accion) : DbCommandInterceptor
+    {
+        private bool _ejecutada;
+
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (!_ejecutada && command.CommandText.Contains("UPDATE \"Usuarios\""))
+            {
+                _ejecutada = true;
+                await accion();
+            }
+
+            return result;
         }
     }
 

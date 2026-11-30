@@ -191,12 +191,28 @@ public class PermisoService : IPermisoService
         catch (DbUpdateConcurrencyException)
         {
             // Otra resolución ganó la carrera: la solicitud ya no estaba Pendiente
-            return new PermisoResultado(ResultadoPermiso.TransicionNoPermitida,
-                "La solicitud ya fue resuelta por otra operación.");
+            return YaResuelta();
+        }
+        catch (DbUpdateException)
+        {
+            // Dos aprobaciones a la vez: la que pierde puede chocar con el índice único del permiso concedido antes de
+            // que se compruebe la versión de la solicitud. Solo es un cruce si la solicitud ya no está Pendiente;
+            // cualquier otro fallo (por ejemplo, del historial) sigue su curso
+            var siguePendiente = await _context.SolicitudesPermiso.AsNoTracking().AnyAsync(
+                s => s.Id == solicitud.Id && s.Estado == EstadoSolicitudPermiso.Pendiente, cancellationToken);
+            if (siguePendiente)
+            {
+                throw;
+            }
+
+            return YaResuelta();
         }
 
         return new PermisoResultado(ResultadoPermiso.Ok, Solicitud: ADto(solicitud));
     }
+
+    private static PermisoResultado YaResuelta() => new(ResultadoPermiso.TransicionNoPermitida,
+        "La solicitud ya fue resuelta por otra operación.");
 
     private static Dictionary<string, object?> ValoresAuditados(SolicitudPermiso s, bool incluirMotivo = false)
     {

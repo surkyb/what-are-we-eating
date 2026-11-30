@@ -26,6 +26,7 @@ El texto de esta bitácora lo redacta el agente (Claude Code) durante el trabajo
 17. **Aprobación de la etapa 4.** «Apruebo el commit de la etapa 4 con el contenido exacto del árbol `c32cf97`». Pedí hacer únicamente ese commit, sin mis tres archivos y sin push ni tag, y pasar después a la integración final, el README y la bitácora.
 18. **Integración final.** El agente propuso un plan y lo aprobé: «Empieza la integración usando un proyecto de Docker independiente y sin tocar los volúmenes existentes». Condiciones: no abrir ni mostrar mi `.env` ni guardar secretos en el repositorio; no detener ni borrar contenedores o volúmenes existentes; ante un error de la aplicación, detenerse antes de modificar el código y mostrarme la reproducción, la causa y la corrección propuesta; sin commit, push ni tag sin mi aprobación; registrar en la bitácora las pruebas ejecutadas, las que pasaron y las pendientes. Prioridad: SQL Server y persistencia de los registros; después autenticación, eventos, filtros y concurrencia; luego README y bitácora. Sin funcionalidades nuevas.
 19. **Corrección de los dos errores de concurrencia.** El agente mostró la reproducción, la causa y la corrección propuesta de cada uno, con el límite de la segunda, y preguntó: «¿Preparo la corrección de los errores, con sus pruebas y sin commit?». Respondí: «Sí, ambos».
+20. **Cierre de la documentación.** Tras pedir la revisión del árbol `3e85ea5` (archivos, diff de los servicios, la prueba modificada y la correspondencia de las pruebas con ese árbol), respondí: «Apruebo el commit del árbol `3e85ea5`, aceptando las limitaciones que identificaste». Pedí precisar el hallazgo 8 y continuar con el README, la comparación de un registro real con un commit y la revisión de la rúbrica, sin funcionalidades nuevas, sin corregir el escenario del bloqueo vencido y sin tag ni push sin mi autorización.
 
 ## 2. Comprobación de la base (ejecutada por el agente, 2026-11-29)
 
@@ -268,7 +269,7 @@ Posterior al commit `62fb2` de la etapa 2.
 - Sin comprobar: SQL Server, incluida la traducción de los filtros y el orden; la aplicación levantada, con un token real, el middleware y las respuestas 401 y 403.
 - Falta documentar en el README cómo provocar cada evento y consultar con cada filtro.
 
-### Integración final con SQL Server (ejecutada por el agente; pendiente de revisión del estudiante)
+### Integración final con SQL Server (ejecutada por el agente)
 
 **Entorno:** copias obtenidas con `git archive`, sin archivo `.env`; secretos aleatorios generados fuera del repositorio; proyecto de Compose propio `waw-a4-integ` (puerto 5328) y un proyecto auxiliar `waw-a4-base` (puerto 5329) con la versión `asignacion-3`, para comparar. Los volúmenes de ambos son nuevos. No se detuvieron ni borraron contenedores o volúmenes que ya existían. Las comprobaciones se hicieron con scripts temporales que no forman parte del proyecto, por HTTP contra la aplicación levantada y con consultas a SQL Server. El código probado es el del commit `6b7d4`; no se modificó.
 
@@ -297,13 +298,13 @@ Posterior al commit `62fb2` de la etapa 2.
 1. **Dos aprobaciones simultáneas responden 500 a la que pierde.** En `asignacion-3` ocurrió en 9 de 12. La solicitud queda `Aplicada`, con un solo permiso concedido y, en `6b7d4`, un solo registro. Causa: ambas leen la solicitud `Pendiente`; la que pierde falla al insertar el permiso por el índice único `IX_PermisosConcedidos_UsuarioId_Permiso` (error 2601), antes de que se detecte el conflicto de `RowVersion`, y `PermisoService` solo trata `DbUpdateConcurrencyException`. Las pruebas sobre la base en memoria y SQLite no lo mostraron.
 2. **Las contraseñas incorrectas simultáneas no se cuentan y no bloquean la cuenta (RF-CA-19).** En `6b7d4`, 4 simultáneas contaron 1 y 20 contaron 2, sin bloqueo; una tras otra, 5 bloquean. En `asignacion-3`, 4 contaron 1 y 20 contaron 1 y 2, sin bloqueo. Causa: cada petición lee el contador y guarda el valor leído más uno; el contador no es token de concurrencia ni se incrementa en la base.
 
-**Pendiente:**
+**Pendiente al terminar esta integración** (el README y la comparación con un commit se completaron después):
 
 - Las secciones «Auditoría» y «Pruebas» del README y la comparación entre un registro real y un commit.
 - El aviso de borrado fallido en el log del contenedor.
 - El MailWorker y las entradas largas de recetas no se probaron en esta integración.
 
-### Corrección de los errores de concurrencia (preparada por el agente; pendiente de revisión del estudiante)
+### Corrección de los errores de concurrencia (commit `0840f`, aprobado por el estudiante)
 
 **Pruebas antes de corregir.** Se escribieron 5 pruebas sobre SQLite. Sin los cambios fallaron 4 por las mismas causas vistas en SQL Server (choque con el índice único; un intento contado en lugar de dos). La quinta, que comprueba que se vuelve a contar tras vencer el bloqueo, es de control y ya pasaba. En las pruebas del bloqueo, el segundo intento se completa mientras el primero verifica la contraseña.
 
@@ -327,6 +328,14 @@ Posterior al commit `62fb2` de la etapa 2.
 - Los 8 errores no controlados del log de la API desde la reconstrucción son los provocados al bloquear el historial. EF Core sigue anotando en el log el error 2601 de la aprobación que pierde, que ahora se responde con 409. No se registraron interbloqueos.
 
 **Límite:** las peticiones de una ráfaga que pasaron la revisión del bloqueo antes de que la cuenta se bloqueara todavía evalúan su contraseña, incluida una correcta. Impedirlo requiere reservar cada intento antes de verificarlo, un cambio mayor que no se hizo.
+
+**Revisión antes del commit.** Los 244 tests se repitieron sobre una exportación de `3e85ea5` idéntica byte por byte (0 advertencias). La imagen probada en SQL Server se había construido desde una copia en la que `PermisoService.cs` y `SesionService.cs` diferían de ese árbol solo en los finales de línea (ninguno tiene textos de varias líneas); la otra diferencia era la bitácora, y la imagen excluye `docs/` y `tests/`. Las 7 mutaciones no se repitieron sobre la exportación. El estudiante aprobó el commit aceptando estas limitaciones.
+
+**Escenario adicional sin corregir (deducido del código, no reproducido):** un inicio de sesión correcto que haya leído un bloqueo ya vencido podría borrar un bloqueo nuevo creado a la vez. El código anterior tampoco lo impedía. El estudiante indicó no corregirlo en esta entrega.
+
+### README verificado desde una base vacía (ejecutado por el agente)
+
+En un clon nuevo en `0840f`, con `.env` copiado de `.env.example` y un proyecto de Compose con otro nombre y puerto para no usar volúmenes existentes, `docker compose up --build` creó la base vacía y aplicó las 16 migraciones. Se ejecutó en Windows PowerShell 5.1 el bloque «Provocar cada evento y consultarlo», tomado del README aún sin commit; solo se sustituyeron el puerto y las dos contraseñas que el bloque pide teclear. Resultado: 10 registros, uno por operación (dos cambios de rol); por entidad `Documento` 2, por elemento 2, combinados 5 y 403 para el Estándar, como indica el README. Tras `docker compose down` sin `-v` y `up`, la cantidad y la suma de comprobación de los registros fueron las mismas. El comando de las pruebas de auditoría ejecutó 111 pruebas y la suite completa 244, sin errores (en el árbol de trabajo).
 
 ## 5. Hallazgos sobre el trabajo del agente
 
@@ -385,4 +394,70 @@ Posterior al commit `62fb2` de la etapa 2.
 - **Qué devolvió el agente:** al corregir el conteo de intentos fallidos, una suite que pasaba completa (244 de 244).
 - **Qué estaba mal:** `Login_ConPasswordIncorrectaCruzadoConUnCambioDeRol` dependía de un `SaveChanges` que el intento fallido dejó de usar. El cambio de rol ya no ocurría y la prueba pasaba sin comprobar el cruce.
 - **Cómo se detectó:** lo detectó el agente al revisar, antes de presentar la corrección, qué pruebas dependían de ese punto.
-- **Corrección:** el cruce se provoca antes del `UPDATE` del usuario y la prueba comprueba también el rol guardado. La mutación que vuelve a calcular el contador con el valor leído la hace fallar.
+- **Corrección:** el cruce se provoca antes del `UPDATE` del usuario y la prueba comprueba también el rol guardado. Con la mutación que vuelve a guardar el intento con `SaveChanges`, la prueba falla porque detecta que el cambio de rol no se conserva (queda `Estandar`: el cruce no ocurre); el contador permanece en 1, así que no detecta un conteo perdido. El conteo simultáneo lo protegen las pruebas de `BloqueoSimultaneoTests`.
+
+## 6. Comparación entre un registro de auditoría y un commit de git
+
+**Registro real:** obtenido con `GET /admin/auditoria` durante la verificación del README (usuarios de prueba, base de prueba).
+
+```json
+{
+  "id": "4e0d0bb9-c3f1-4e64-aae4-29dfe332f7c5",
+  "usuarioActorId": "bf2430cb-b0ff-4c4a-95a0-4d9d09651418",
+  "accion": "AprobarSolicitud",
+  "entidad": "SolicitudPermiso",
+  "entidadId": "cedc6ab2-3826-436d-9988-d7e6742f63c7",
+  "fecha": "2026-11-30T03:09:45.4139495Z",
+  "valorAnterior": { "estado": "Pendiente", "solicitanteId": "1305cccf-556c-4eb1-bbe9-52c445d2073a", "permiso": "directorio.consultar" },
+  "valorNuevo": { "estado": "Aplicada", "solicitanteId": "1305cccf-556c-4eb1-bbe9-52c445d2073a", "permiso": "directorio.consultar" }
+}
+```
+
+**Commit real de este repositorio:** `git cat-file -p 0840f` (los correos se omiten aquí).
+
+```text
+tree 3e85ea5b2ab9bc312b530a2092fbdd42ec587491
+parent 6b7d4c79c384cf98393d12426aa6834958a6a6e6
+author surkyb <correo omitido> 1796008061 -0400
+committer surkyb <correo omitido> 1796008061 -0400
+
+Corrige dos errores de concurrencia en aprobaciones y bloqueo por intentos fallidos
+
+Co-Authored-By: Claude Sonnet 5.5 <correo omitido>
+```
+
+### Campo por campo
+
+| Pregunta | Registro de auditoría | Commit | Diferencia |
+| :--- | :--- | :--- | :--- |
+| ¿Cuál es? | `id` = `4e0d0bb9-…` | Hash `0840f1961bb1cbf924f739c8d84a04f90054ef7b` | El `id` no depende del contenido. El hash se calcula con el contenido del commit: si cambia algo, es otro commit. |
+| ¿Quién? | `usuarioActorId` = `bf2430cb-…` | `author` y `committer`: `surkyb`, con correo | El actor sale de la sesión autenticada. En git es texto tomado de la configuración; sin firma, como en este commit, no está verificado. Git separa autor y quien registra. |
+| ¿Qué hizo? | `accion` = `AprobarSolicitud` | Mensaje: «Corrige dos errores de concurrencia…» | La acción sale de una lista cerrada. El mensaje es libre y puede no describir bien el cambio. |
+| ¿Sobre qué? | `entidad` = `SolicitudPermiso`, `entidadId` = `cedc6ab2-…` | `tree 3e85ea5b…` | El registro señala un elemento. El árbol es el proyecto completo; los 6 archivos cambiados no están escritos en el commit, se calculan comparando con el padre. |
+| ¿Cuándo? | `fecha` en UTC, reloj del servidor | `1796008061 -0400` en autor y committer (2026-11-29T23:07:41-04:00) | El registro guarda una fecha que pone la aplicación. Git guarda dos, en segundos y con zona, tomadas del equipo y que quien hace el commit puede fijar. |
+| **Diff:** ¿cómo estaba antes? | `valorAnterior`: estado `Pendiente` | Lado `-` del diff, calculado contra `parent 6b7d4c79…` | El registro copia los campos elegidos al ocurrir el cambio. El commit no guarda el diff: apunta al anterior y git lo calcula al comparar los dos árboles. |
+| **Diff:** ¿cómo quedó? | `valorNuevo`: estado `Aplicada` | Lado `+` del diff, según `tree 3e85ea5b…` | Campos de negocio de un elemento frente a líneas de todos los archivos que cambiaron. |
+
+Fragmento real de `git diff 6b7d4 0840f -- src/WhatAreWeEating.Infrastructure/Services/PermisoService.cs`, junto al cambio que describe el registro:
+
+```diff
+-            return new PermisoResultado(ResultadoPermiso.TransicionNoPermitida,
+-                "La solicitud ya fue resuelta por otra operación.");
++            return YaResuelta();
+```
+
+```text
+valorAnterior.estado = "Pendiente"   →   valorNuevo.estado = "Aplicada"
+```
+
+### Qué guarda cada uno que el otro no
+
+**Solo el registro de auditoría:** un actor ligado a una sesión autenticada de la aplicación; el tipo de operación como valor cerrado; el elemento afectado, y los valores de negocio antes y después, que permiten filtrar por usuario, entidad, elemento y fecha. Además, la aplicación lo guarda en la misma operación que el cambio.
+
+**Solo el commit:** el enlace con su antecesor, que forma una cadena; un identificador que permite detectar alteraciones; el estado completo de los archivos, con el que se puede reconstruir esa versión; el autor separado de quien registra, y un mensaje libre donde se puede explicar el cambio (aquí, también la coautoría del agente).
+
+**Consecuencia para la inmutabilidad:** los registros no están encadenados. La aplicación impide modificarlos o borrarlos, pero un cambio hecho directamente en SQL Server no se detectaría solo con la tabla. En git, alterar un commit cambia su hash y el de sus descendientes; la historia se puede reescribir, pero se nota al compararla con un hash conocido o con otra copia.
+
+### Por qué la aplicación necesita su propio historial
+
+Git registra cómo cambia el código; no se entera de lo que hacen los usuarios con la aplicación en ejecución. Aprobar una solicitud, desactivar una cuenta o eliminar un documento cambia datos en SQL Server sin generar ningún commit. La tabla de esas entidades solo conserva el estado actual (o parte de la última decisión), y un cambio posterior puede reemplazarlo: un rol cambiado dos veces no deja ver quién lo cambió ni qué valor tuvo en medio. El historial de auditoría conserva cada operación con su actor, su momento y sus valores, y el Administrador la consulta desde la propia aplicación.

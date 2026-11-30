@@ -296,6 +296,118 @@ curl -s "$A/reportes/solicitudes-permiso"   -H "Authorization: Bearer $TN"; echo
 curl -s "$A/reportes/recetas-por-categoria" -H "Authorization: Bearer $TN"; echo
 ```
 
+## Auditoría
+
+El sistema guarda un historial de quién hizo cada operación sensible, sobre qué, cuándo y con qué valores. Cada registro se guarda **junto con el cambio** que describe: si el historial no se puede escribir, la operación no se guarda (esto vale para la base de datos; no para los archivos del disco).
+
+Cada registro tiene `id`, `usuarioActorId`, `accion`, `entidad`, `entidadId`, `fecha` (UTC), `valorAnterior` y `valorNuevo` (JSON con campos elegidos; nunca contraseñas, hashes, códigos, tokens ni claves de almacenamiento).
+
+| Operación | `accion` | `entidad` |
+| :--- | :--- | :--- |
+| Aprobar una solicitud de permiso (queda `Aplicada`; un solo registro) | `AprobarSolicitud` | `SolicitudPermiso` |
+| Rechazar una solicitud | `RechazarSolicitud` | `SolicitudPermiso` |
+| Subir un documento | `SubirDocumento` | `Documento` |
+| Eliminar un documento | `EliminarDocumento` | `Documento` |
+| Cambiar el rol | `CambiarRol` | `Usuario` |
+| Desactivar una cuenta | `DesactivarUsuario` | `Usuario` |
+| Reactivar una cuenta | `ReactivarUsuario` | `Usuario` |
+| Forzar un restablecimiento | `ForzarRestablecimientoPassword` | `Usuario` |
+| Completar un restablecimiento con código | `RestablecerPassword` | `Usuario` |
+
+Una operación rechazada, o que no cambia nada (por ejemplo, desactivar una cuenta ya desactivada), no deja registro. Tampoco lo dejan `POST /auth/recuperar` ni `POST /auth/cambiar-password`.
+
+### Consulta
+
+`GET /admin/auditoria` es solo para el Administrador (sin sesión: 401; Estándar: 403). Devuelve los registros del más reciente al más antiguo. Los filtros son opcionales y se pueden combinar:
+
+| Filtro | Valor |
+| :--- | :--- |
+| `usuarioId` | Identificador de **quien hizo** la operación |
+| `entidad` | `SolicitudPermiso`, `Documento` o `Usuario` |
+| `entidadId` | Identificador del elemento afectado |
+| `desde`, `hasta` | `yyyy-MM-dd`, en UTC; ambos días incluidos |
+
+Un filtro inválido responde 400 con un mensaje. La API no tiene ninguna ruta para crear, modificar ni borrar registros, y la aplicación rechaza modificarlos o borrarlos desde su acceso a datos. Esa protección es de la aplicación: quien tenga acceso directo a SQL Server puede alterar la tabla.
+
+### Provocar cada evento y consultarlo
+
+Con el proyecto levantado como indica [Contenedor](#contenedor) (`docker compose up --build`), abre PowerShell en la carpeta del repositorio y pega el bloque completo. Pide la contraseña del Administrador (la de `SEED_ADMIN_PASSWORD` en tu `.env`) y una contraseña para los usuarios de prueba (mínimo 8 caracteres, con letra y número). Cada ejecución crea usuarios nuevos, así que se puede repetir. Los correos no se envían: el token y el código se leen de la cola.
+
+```powershell
+$api = "http://localhost:5228"
+$claveAdmin = Read-Host "Contraseña del Administrador (SEED_ADMIN_PASSWORD)"
+$clave = Read-Host "Contraseña para los usuarios de prueba"
+$clave2 = "${clave}x1"
+
+function Enviar($metodo, $ruta, $cuerpo = $null, $token = $null) {
+    $a = @{ Uri = "$api$ruta"; Method = $metodo; Headers = @{} }
+    if ($token) { $a.Headers.Authorization = "Bearer $token" }
+    if ($null -ne $cuerpo) {
+        $a.ContentType = 'application/json; charset=utf-8'
+        $a.Body = [Text.Encoding]::UTF8.GetBytes(($cuerpo | ConvertTo-Json))
+    }
+    Invoke-RestMethod @a
+}
+function Entrar($correo, $pass) { (Enviar Post "/auth/login" @{ correo = $correo; password = $pass }).token }
+function DeLaCola($correo, $patron) {
+    $q = "SET NOCOUNT ON; SELECT TOP 1 Cuerpo FROM CorreosEnCola WHERE Destinatario='$correo' ORDER BY FechaCreacion DESC"
+    $texto = (docker compose exec -T db sqlcmd -C -S localhost -d WhatAreWeEating -y 0 -Q $q) -join "`n"
+    [regex]::Match($texto, $patron).Groups[1].Value
+}
+function NuevoUsuario($nombre) {
+    $correo = "$nombre$(Get-Random)@example.com"
+    Enviar Post "/auth/registro" @{ nombre = $nombre; correo = $correo; password = $clave } | Out-Null
+    Enviar Get "/auth/activar?token=$(DeLaCola $correo 'token=([A-Za-z0-9_\-%]+)')" | Out-Null
+    $correo
+}
+
+$admin = Entrar "admin@whatareweeating.test" $claveAdmin
+$ana = NuevoUsuario "ana"; $beto = NuevoUsuario "beto"
+$tAna = Entrar $ana $clave; $tBeto = Entrar $beto $clave
+$idAna = ((Enviar Get "/admin/usuarios" -token $admin) | Where-Object correo -eq $ana).id
+
+# 1 y 2. Aprobar y rechazar solicitudes
+$s1 = Enviar Post "/permisos/solicitudes" @{ permiso = "directorio.consultar" } $tAna
+$s2 = Enviar Post "/permisos/solicitudes" @{ permiso = "directorio.consultar" } $tBeto
+Enviar Post "/permisos/solicitudes/$($s1.id)/aprobar" -token $admin | Out-Null
+Enviar Post "/permisos/solicitudes/$($s2.id)/rechazar" @{ motivo = "No corresponde" } $admin | Out-Null
+
+# 3 y 4. Subir y eliminar un documento
+$archivo = Join-Path $env:TEMP "auditoria.txt"; Set-Content $archivo "prueba de auditoria"
+$doc = (curl.exe -s -X POST "$api/documentos" -H "Authorization: Bearer $tAna" -F "archivo=@$archivo;type=text/plain") | ConvertFrom-Json
+Enviar Delete "/documentos/$($doc.id)" -token $tAna | Out-Null
+
+# 5, 6 y 7. Cambiar rol (y devolverlo), desactivar y reactivar
+Enviar Put "/admin/usuarios/$idAna/rol" @{ rol = "Administrador" } $admin | Out-Null
+Enviar Put "/admin/usuarios/$idAna/rol" @{ rol = "Estandar" } $admin | Out-Null
+Enviar Post "/admin/usuarios/$idAna/desactivar" -token $admin | Out-Null
+Enviar Post "/admin/usuarios/$idAna/reactivar" -token $admin | Out-Null
+
+# 8 y 9. Forzar el restablecimiento y completarlo con el código de la cola
+Enviar Post "/admin/usuarios/$idAna/forzar-restablecimiento" -token $admin | Out-Null
+Enviar Post "/auth/restablecer" @{ codigo = (DeLaCola $ana 'es:\s+(\S{43})'); passwordNueva = $clave2 } | Out-Null
+
+# Consultas: todo el historial y cada filtro
+function Historial($filtro = "") { Enviar Get "/admin/auditoria$filtro" -token $admin | ForEach-Object { $_ } }
+$todo = @(Historial)
+$todo | Select-Object fecha, accion, entidad, entidadId | Format-Table -AutoSize | Out-String -Width 200
+$idAdmin = ($todo | Where-Object accion -eq "AprobarSolicitud" | Select-Object -First 1).usuarioActorId
+$hoy = [DateTime]::UtcNow.ToString("yyyy-MM-dd")
+"Por usuario (Administrador): $(@(Historial "?usuarioId=$idAdmin").Count)"
+"Por entidad Documento: $(@(Historial "?entidad=Documento").Count)"
+"Por elemento (el documento): $(@(Historial "?entidadId=$($doc.id)").Count)"
+"Por fechas (hoy, UTC): $(@(Historial "?desde=$hoy&hasta=$hoy").Count)"
+"Combinados (Administrador + Usuario + usuario ana): $(@(Historial "?usuarioId=$idAdmin&entidad=Usuario&entidadId=$idAna").Count)"
+Historial "?entidadId=$($s1.id)" | ConvertTo-Json -Depth 5
+
+# Sin permiso: un Estándar recibe 403
+try { Enviar Get "/admin/auditoria" -token $tBeto | Out-Null } catch { "Estandar: $([int]$_.Exception.Response.StatusCode)" }
+```
+
+Sobre una base recién creada, la tabla muestra 10 registros (uno por operación; el rol se cambia dos veces) y las consultas devuelven: por entidad `Documento` 2, por elemento 2, combinados 5 (dos cambios de rol, desactivación, reactivación y forzado); la última línea es `Estandar: 403`. En una base usada los totales por usuario, entidad y fechas serán mayores.
+
+Para comprobar que el historial **persiste**: ejecuta `docker compose down` (sin `-v`), vuelve a levantar con `docker compose up` y repite `GET /admin/auditoria`.
+
 ## API externa
 
 - **API:** [OpenWeatherMap, *Current weather data*](https://openweathermap.org/current) (`https://api.openweathermap.org/data/2.5/weather`). Exige una clave; la gratuita sirve (se activa unos minutos después de crearla).
@@ -503,7 +615,7 @@ Para probar sin un servidor real, ver [Servidor SMTP de prueba local](#servidor-
 
 ## Pruebas
 
-Las pruebas (xUnit) ejercitan el Core, la máquina de estados de Receta y los servicios de permisos y de recetas (sobre una base de datos en memoria) directamente: no levantan la API ni necesitan SQL Server, variables de entorno ni conexión. Desde la raíz de un clon limpio del repositorio, un único comando restaura, compila y ejecuta toda la suite:
+Las pruebas (xUnit) ejercitan el Core, la máquina de estados de Receta y los servicios de permisos y de recetas (sobre bases de datos en memoria) directamente: no levantan la API ni necesitan SQL Server, variables de entorno ni conexión. Desde la raíz de un clon limpio del repositorio, un único comando restaura, compila y ejecuta toda la suite:
 
 ```powershell
 dotnet test WhatAreWeEating.slnx
@@ -522,7 +634,15 @@ Resultado esperado: todas las pruebas superadas y `Con error: 0`. Las pruebas so
 
 **Integración de recetas con Gestión de permisos** (`RecetasConPermisosIntegracionTests.cs`): usa `PermisoService` y `RecetaService` reales, sin dobles y sin la API. Comprueba las dos caras de la operación `ListarPreparablesAsync`: se rechaza sin solicitar el permiso, con la solicitud pendiente, tras rechazarla y cuando el permiso se aprobó a otro usuario; y se permite (devuelve la receta) después de que un Administrador aprueba la solicitud.
 
-**Pruebas de regresión de la auditoría** (`Hallazgo1…Tests.cs` a `Hallazgo7…Tests.cs`): una por cada hallazgo corregido (H1 a H7); se ejecutan con el mismo comando. Cada una falla sobre el código anterior a su commit. H1 tiene además `Hallazgo1ReservaSimultaneaTests.cs`, que falla si se quita el token de concurrencia de `ReservadoHasta`, y `Hallazgo1IntentoAjenoTerminadoTests.cs`, que cubre el caso en que el otro procesador termina su intento antes de la reserva. La de H7 ejecuta el manejador real de `GET /admin/correos`, sin servidor ni base de datos; por eso el proyecto de pruebas referencia al de la API. El detalle está en [docs/bitacora-asignacion-3.md](docs/bitacora-asignacion-3.md).
+**Pruebas de regresión de la revisión de la Asignación 3** (`Hallazgo1…Tests.cs` a `Hallazgo7…Tests.cs`): una por cada hallazgo corregido (H1 a H7); se ejecutan con el mismo comando. Cada una falla sobre el código anterior a su commit. H1 tiene además `Hallazgo1ReservaSimultaneaTests.cs`, que falla si se quita el token de concurrencia de `ReservadoHasta`, y `Hallazgo1IntentoAjenoTerminadoTests.cs`, que cubre el caso en que el otro procesador termina su intento antes de la reserva. La de H7 ejecuta el manejador real de `GET /admin/correos`, sin servidor ni base de datos; por eso el proyecto de pruebas referencia al de la API. El detalle está en [docs/bitacora-asignacion-3.md](docs/bitacora-asignacion-3.md).
+
+**Auditoría de la Asignación 4** (`Auditoria…Tests.cs`, `ConflictoDeConcurrenciaTests.cs` y `BloqueoSimultaneoTests.cs`): el registro de cada evento con sus siete datos, las operaciones que no dejan registro, que nada se guarde cuando falla el historial, la inmutabilidad, el acceso y los filtros de la consulta, y los cruces entre operaciones simultáneas. Para ejecutar solo estas:
+
+```powershell
+dotnet test WhatAreWeEating.slnx --filter "FullyQualifiedName~Auditoria|FullyQualifiedName~ConflictoDeConcurrencia|FullyQualifiedName~BloqueoSimultaneo"
+```
+
+Lo que necesita transacciones o guardados atómicos usa SQLite en memoria; tampoco requiere SQL Server. SQLite y la base en memoria no sustituyen a SQL Server: uno de los errores de concurrencia solo apareció al probar contra él (ver [docs/bitacora-asignacion-4.md](docs/bitacora-asignacion-4.md)). La garantía de que nada se guarda si falla el historial no cubre los archivos del disco.
 
 ## Defectos
 

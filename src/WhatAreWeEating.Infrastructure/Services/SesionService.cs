@@ -34,7 +34,13 @@ public class SesionService : ISesionService
         _jwt = jwt;
     }
 
-    public async Task<LoginResultado> LoginAsync(string correo, string password, CancellationToken cancellationToken = default)
+    public Task<LoginResultado> LoginAsync(string correo, string password, CancellationToken cancellationToken = default)
+        // Si todos los intentos chocan, no se abre sesión y se responde como cualquier credencial no aceptada
+        => ReintentoPorConflicto.EjecutarAsync(_context,
+            () => IntentarLoginAsync(correo, password, cancellationToken),
+            () => new LoginResultado(ResultadoLogin.CredencialesInvalidas, MensajeCredencialesInvalidas));
+
+    private async Task<LoginResultado> IntentarLoginAsync(string correo, string password, CancellationToken cancellationToken)
     {
         var correoNormalizado = (correo ?? string.Empty).Trim().ToLowerInvariant();
 
@@ -50,15 +56,7 @@ public class SesionService : ISesionService
             // Bloqueado: no se suman intentos (RF-CA-19). Se responde igual que cualquier credencial inválida.
             if (usuario is not null && !bloqueado)
             {
-                usuario.IntentosFallidos++;
-
-                if (usuario.IntentosFallidos >= MaxIntentosFallidos)
-                {
-                    usuario.BloqueadoHasta = ahora.Add(DuracionBloqueo);
-                    usuario.IntentosFallidos = 0;
-                }
-
-                await _context.SaveChangesAsync(cancellationToken);
+                await ContarIntentoFallidoAsync(usuario.Id, ahora, cancellationToken);
             }
 
             return new LoginResultado(ResultadoLogin.CredencialesInvalidas, MensajeCredencialesInvalidas);
@@ -87,11 +85,38 @@ public class SesionService : ISesionService
             Revocada = false
         };
 
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+
+        // Antes de crear la sesión se escribe la fila del usuario, aunque no haya nada que limpiar: así se comprueba que
+        // su versión (contraseña forzada y estado de la cuenta) sigue siendo la leída y queda retenida hasta confirmar.
+        // Va primero para tomar usuario y sesiones en el mismo orden que quien revoca.
+        _context.Entry(usuario).Property(u => u.VersionAdministracion).IsModified = true;
+        await _context.SaveChangesAsync(cancellationToken);
+
         _context.Sesiones.Add(sesion);
         await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         var token = GenerarJwt(sesion);
         return new LoginResultado(ResultadoLogin.Exito, "Inicio de sesión exitoso.", token, sesion.FechaExpiracion);
+    }
+
+    /// <summary>
+    /// Suma el intento y bloquea al llegar al máximo en una sola instrucción, calculada por la base sobre el valor
+    /// guardado: así no se pierden intentos simultáneos. Si otro ya bloqueó la cuenta, no se suma ni se extiende.
+    /// </summary>
+    private Task<int> ContarIntentoFallidoAsync(Guid usuarioId, DateTime ahora, CancellationToken cancellationToken)
+    {
+        DateTime? finDelBloqueo = ahora.Add(DuracionBloqueo);
+
+        return _context.Usuarios
+            .Where(u => u.Id == usuarioId && (u.BloqueadoHasta == null || u.BloqueadoHasta <= ahora))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.BloqueadoHasta,
+                    u => u.IntentosFallidos + 1 >= MaxIntentosFallidos ? finDelBloqueo : u.BloqueadoHasta)
+                .SetProperty(u => u.IntentosFallidos,
+                    u => u.IntentosFallidos + 1 >= MaxIntentosFallidos ? 0 : u.IntentosFallidos + 1),
+                cancellationToken);
     }
 
     public async Task<bool> ValidarSesionAsync(Guid sesionId, CancellationToken cancellationToken = default)

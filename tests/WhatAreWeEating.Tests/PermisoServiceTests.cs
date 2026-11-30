@@ -26,7 +26,7 @@ public class PermisoServiceTests
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
         var contexto = new AppDbContext(opciones);
-        return (new PermisoService(contexto, new RelojFijo(Ahora)), contexto);
+        return (new PermisoService(contexto, new RelojFijo(Ahora), new AuditoriaService(contexto, new RelojFijo(Ahora))), contexto);
     }
 
     // RF-GP-01

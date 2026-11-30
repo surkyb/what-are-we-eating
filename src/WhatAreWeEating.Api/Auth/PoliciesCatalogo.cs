@@ -68,6 +68,9 @@ public static class PoliciesCatalogo
         // Cola de correos: solo Administrador
         public const string ListarCorreosCola = "admin.correos.listar";
 
+        // Historial de auditoría: solo lectura y solo Administrador
+        public const string ConsultarAuditoria = "admin.auditoria.consultar";
+
         // Reportes: ambos roles, pero el servicio limita al Estándar a sus propios datos (RF-REP-04)
         public const string ReporteSolicitudesPermiso = "reportes.solicitudes-permiso";
         public const string ReporteRecetasPorCategoria = "reportes.recetas-por-categoria";
@@ -130,6 +133,8 @@ public static class PoliciesCatalogo
         [Operaciones.ActualizarPreferenciasNotificacion] = null,
 
         [Operaciones.ListarCorreosCola] = SoloAdministrador,
+
+        [Operaciones.ConsultarAuditoria] = SoloAdministrador,
 
         [Operaciones.ReporteSolicitudesPermiso] = Ambos,
         [Operaciones.ReporteRecetasPorCategoria] = Ambos,

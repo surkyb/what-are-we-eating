@@ -53,7 +53,7 @@ public static class ReportesEndpoints
     }
 
     // RD-07: fechas mal formadas o rango invertido dan un 400 controlado
-    private static bool TryRango(string? desde, string? hasta, out DateOnly? d, out DateOnly? h, out string error)
+    internal static bool TryRango(string? desde, string? hasta, out DateOnly? d, out DateOnly? h, out string error)
     {
         d = null;
         h = null;

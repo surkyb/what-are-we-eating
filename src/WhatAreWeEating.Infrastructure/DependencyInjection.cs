@@ -47,6 +47,10 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IPermisoService, PermisoService>();
 
+        // Historial de auditoría: cada servicio agrega su registro y lo guarda junto con el cambio
+        services.AddScoped<IAuditoriaService, AuditoriaService>();
+        services.AddScoped<IConsultaAuditoriaService, ConsultaAuditoriaService>();
+
         // Notificaciones (canal interno + correo en cola), consulta de la cola y reportes
         services.AddScoped<INotificacionService, NotificacionService>();
         services.AddScoped<ICorreoAdminService, CorreoAdminService>();

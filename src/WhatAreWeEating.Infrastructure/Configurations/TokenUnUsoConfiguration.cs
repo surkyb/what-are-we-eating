@@ -32,6 +32,10 @@ public class TokenUnUsoConfiguration : IEntityTypeConfiguration<TokenUnUso>
         builder.Property(t => t.Usado)
             .IsRequired();
 
+        builder.Property(t => t.Origen)
+            .HasConversion<string>()
+            .HasMaxLength(20);
+
         builder.HasOne<Usuario>()
             .WithMany()
             .HasForeignKey(t => t.UsuarioId)

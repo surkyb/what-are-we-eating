@@ -15,6 +15,14 @@ public sealed record NotificacionResultado(ResultadoNotificacion Resultado, Noti
     public bool Exito => Resultado == ResultadoNotificacion.Ok;
 }
 
+public enum ResultadoPreferencia
+{
+    Guardada,
+    UsuarioNoEncontrado,
+    /// <summary>La cuenta cambió en cada intento; no se guardó nada.</summary>
+    NoGuardada
+}
+
 public interface INotificacionService
 {
     /// <summary>
@@ -36,5 +44,5 @@ public interface INotificacionService
     /// <summary>RF-NOT-07.</summary>
     Task<bool> ObtenerCorreoActivoAsync(Guid usuarioId, CancellationToken cancellationToken = default);
 
-    Task<bool> ActualizarCorreoActivoAsync(Guid usuarioId, bool correoActivo, CancellationToken cancellationToken = default);
+    Task<ResultadoPreferencia> ActualizarCorreoActivoAsync(Guid usuarioId, bool correoActivo, CancellationToken cancellationToken = default);
 }

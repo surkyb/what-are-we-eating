@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using WhatAreWeEating.Core.Auditoria;
 using WhatAreWeEating.Core.Entities;
 using WhatAreWeEating.Core.Enums;
 using WhatAreWeEating.Core.Interfaces;
@@ -33,9 +35,14 @@ public class DocumentoService : IDocumentoService
     private readonly AppDbContext _context;
     private readonly DocumentoOptions _options;
     private readonly TimeProvider _time;
+    private readonly IAuditoriaService _auditoria;
+    private readonly ILogger<DocumentoService>? _logger;
 
-    public DocumentoService(AppDbContext context, DocumentoOptions options, TimeProvider time)
+    public DocumentoService(AppDbContext context, DocumentoOptions options, TimeProvider time, IAuditoriaService auditoria,
+        ILogger<DocumentoService>? logger = null)
     {
+        _logger = logger;
+        _auditoria = auditoria;
         _context = context;
         _options = options;
         _time = time;
@@ -98,6 +105,9 @@ public class DocumentoService : IDocumentoService
             };
 
             _context.Documentos.Add(documento);
+            // RF-AUD-03: antes de la subida el documento no existía
+            _auditoria.Registrar(usuarioId, AccionesAuditoria.SubirDocumento, EntidadesAuditadas.Documento,
+                documento.Id, new Dictionary<string, object?> { ["existe"] = false }, ValoresAuditados(documento));
             await _context.SaveChangesAsync(ct);
             return new(ResultadoDocumento.Ok, ADto(documento));
         }
@@ -164,12 +174,37 @@ public class DocumentoService : IDocumentoService
             return new(ResultadoDocumento.AccesoDenegado, Mensaje: "No tiene permiso para eliminar este documento.");
         }
 
+        var anterior = ValoresAuditados(documento);
+
         // Lógica, no física (RF-DOC-04): el registro y el archivo se conservan
         documento.Eliminado = true;
         documento.FechaEliminacion = _time.GetUtcNow().UtcDateTime;
-        await _context.SaveChangesAsync(ct);
+        _auditoria.Registrar(usuarioId, AccionesAuditoria.EliminarDocumento, EntidadesAuditadas.Documento,
+            documento.Id, anterior, ValoresAuditados(documento));
+
+        try
+        {
+            await _context.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Otra petición lo eliminó entre la lectura y el guardado: misma respuesta que si ya no existiera
+            return new(ResultadoDocumento.NoEncontrado, Mensaje: "El documento no existe.");
+        }
+
         return new(ResultadoDocumento.Ok, ADto(documento));
     }
+
+    // Nunca incluye ClaveAlmacenamiento
+    private static Dictionary<string, object?> ValoresAuditados(Documento d) => new()
+    {
+        ["existe"] = true,
+        ["nombre"] = d.Nombre,
+        ["tipo"] = d.Tipo,
+        ["tamanoBytes"] = d.TamanoBytes,
+        ["propietarioId"] = d.PropietarioId,
+        ["eliminado"] = d.Eliminado
+    };
 
     private static bool PuedeAcceder(Guid usuarioId, RolUsuario rol, Documento d)
         => rol == RolUsuario.Administrador || d.PropietarioId == usuarioId;
@@ -192,8 +227,20 @@ public class DocumentoService : IDocumentoService
         return limpio.Length > 100 ? limpio[..100] : limpio;
     }
 
-    private static void Borrar(string ruta)
+    // Si no se puede borrar, la respuesta de la subida no cambia: solo queda un aviso para el operador.
+    // El aviso lleva la clave y el tipo de error; no la excepción ni su mensaje, que incluyen la ruta completa
+    private void Borrar(string ruta)
     {
-        try { File.Delete(ruta); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        try
+        {
+            File.Delete(ruta);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger?.LogWarning(
+                "No se pudo borrar el archivo {Clave} tras una subida no completada ({TipoError}). " +
+                "Puede haber quedado huérfano; revise el almacenamiento y la base antes de borrarlo.",
+                Path.GetFileName(ruta), ex.GetType().Name);
+        }
     }
 }

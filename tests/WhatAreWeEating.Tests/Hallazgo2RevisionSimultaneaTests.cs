@@ -16,7 +16,7 @@ namespace WhatAreWeEating.Tests;
 public class Hallazgo2RevisionSimultaneaTests
 {
     private static RecetaService Servicio(AppDbContext contexto)
-        => new(contexto, new PermisoService(contexto, TimeProvider.System), new NotificacionService(contexto, TimeProvider.System));
+        => new(contexto, new PermisoService(contexto, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System)), new NotificacionService(contexto, TimeProvider.System));
 
     // H2
     [Fact]

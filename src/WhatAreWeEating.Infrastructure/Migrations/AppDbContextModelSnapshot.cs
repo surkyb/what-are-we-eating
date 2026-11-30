@@ -324,6 +324,13 @@ namespace WhatAreWeEating.Infrastructure.Migrations
                     b.Property<DateTime>("FechaVencimiento")
                         .HasColumnType("datetime2");
 
+                    b.Property<Guid?>("IniciadoPorAdministradorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Origen")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<string>("Tipo")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -394,6 +401,10 @@ namespace WhatAreWeEating.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
+
+                    b.Property<Guid>("VersionAdministracion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
 

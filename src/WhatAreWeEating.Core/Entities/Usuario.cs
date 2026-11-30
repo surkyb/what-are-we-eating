@@ -17,4 +17,10 @@ public class Usuario
 
     /// <summary>RF-NOT-07: canal de correo de las notificaciones. Activo por defecto; el interno no se puede apagar.</summary>
     public bool CorreoNotificacionesActivo { get; set; } = true;
+
+    /// <summary>
+    /// Token de concurrencia de los cambios de rol, activación, desactivación, reactivación y restablecimiento
+    /// forzado: cada uno le pone un valor nuevo, así que no se guardan dos a partir de la misma lectura.
+    /// </summary>
+    public Guid VersionAdministracion { get; set; }
 }

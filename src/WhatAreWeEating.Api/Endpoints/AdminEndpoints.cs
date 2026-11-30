@@ -80,10 +80,16 @@ public static class AdminEndpoints
 
         group.MapPost("/{id:guid}/reactivar", async (
             Guid id,
+            ClaimsPrincipal user,
             IUsuarioAdminService admin,
             CancellationToken cancellationToken) =>
         {
-            var resultado = await admin.ReactivarAsync(id, cancellationToken);
+            if (!user.TryGetUsuarioId(out var actorId))
+            {
+                return Results.Unauthorized();
+            }
+
+            var resultado = await admin.ReactivarAsync(actorId, id, cancellationToken);
             return ToResult(resultado, "Usuario reactivado.");
         })
         .RequiereOperacion(PoliciesCatalogo.Operaciones.ReactivarUsuario)
@@ -91,7 +97,8 @@ public static class AdminEndpoints
         .Produces<MensajeResponse>(StatusCodes.Status200OK)
         .Produces(StatusCodes.Status401Unauthorized)
         .Produces(StatusCodes.Status403Forbidden)
-        .Produces<MensajeResponse>(StatusCodes.Status404NotFound);
+        .Produces<MensajeResponse>(StatusCodes.Status404NotFound)
+        .Produces<MensajeResponse>(StatusCodes.Status409Conflict);
 
         // RF-CA-13
         group.MapPost("/{id:guid}/forzar-restablecimiento", async (

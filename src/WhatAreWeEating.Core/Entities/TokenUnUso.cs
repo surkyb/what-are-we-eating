@@ -10,4 +10,13 @@ public class TokenUnUso
     public string TokenHash { get; set; } = string.Empty;
     public DateTime FechaVencimiento { get; set; }
     public bool Usado { get; set; } = false;
+
+    /// <summary>
+    /// Solo en códigos de recuperación. Sin valor en los códigos anteriores a la auditoría: su origen es
+    /// desconocido y no se infiere.
+    /// </summary>
+    public OrigenRestablecimiento? Origen { get; set; }
+
+    /// <summary>Administrador que forzó el restablecimiento.</summary>
+    public Guid? IniciadoPorAdministradorId { get; set; }
 }

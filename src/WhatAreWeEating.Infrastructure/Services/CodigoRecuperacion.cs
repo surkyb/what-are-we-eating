@@ -20,6 +20,8 @@ internal static class CodigoRecuperacion
         Usuario usuario,
         string asunto,
         string introduccion,
+        OrigenRestablecimiento origen,
+        Guid? administradorId,
         CancellationToken cancellationToken)
     {
         // Invalida los códigos de recuperación previos que sigan vigentes
@@ -42,7 +44,9 @@ internal static class CodigoRecuperacion
             Tipo = TipoToken.RecuperacionPassword,
             TokenHash = hash,
             FechaVencimiento = DateTime.UtcNow.Add(Vigencia),
-            Usado = false
+            Usado = false,
+            Origen = origen,
+            IniciadoPorAdministradorId = administradorId
         });
 
         context.CorreosEnCola.Add(new CorreoEnCola

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using WhatAreWeEating.Core.Auditoria;
 using WhatAreWeEating.Core.Entities;
 using WhatAreWeEating.Core.Enums;
 using WhatAreWeEating.Core.Interfaces;
@@ -13,6 +14,8 @@ public class AuthService : IAuthService
     private readonly IEmailValidator _emailValidator;
     private readonly ITokenService _tokenService;
     private readonly ISesionService _sesionService;
+    private readonly IAuditoriaService _auditoria;
+    private const string MensajeCambioNoRealizado = "No fue posible cambiar la contraseña.";
 
     public AuthService(
         AppDbContext context,
@@ -20,8 +23,10 @@ public class AuthService : IAuthService
         IPasswordValidator passwordValidator,
         IEmailValidator emailValidator,
         ITokenService tokenService,
-        ISesionService sesionService)
+        ISesionService sesionService,
+        IAuditoriaService auditoria)
     {
+        _auditoria = auditoria;
         _context = context;
         _passwordHasher = passwordHasher;
         _passwordValidator = passwordValidator;
@@ -57,6 +62,8 @@ public class AuthService : IAuthService
                     _context, _tokenService, usuario,
                     "Recuperación de contraseña - WhatAreWeEating",
                     "Recibimos una solicitud para recuperar tu contraseña en WhatAreWeEating.",
+                    OrigenRestablecimiento.Propio,
+                    administradorId: null,
                     cancellationToken);
 
                 await _context.SaveChangesAsync(cancellationToken);
@@ -72,10 +79,18 @@ public class AuthService : IAuthService
         return (true, null);
     }
 
-    public async Task<(bool Success, string? ErrorMessage)> RestablecerPasswordAsync(
+    public Task<(bool Success, string? ErrorMessage)> RestablecerPasswordAsync(
         string codigo,
         string passwordNueva,
         CancellationToken cancellationToken = default)
+        => ReintentoPorConflicto.EjecutarAsync<(bool Success, string? ErrorMessage)>(_context,
+            () => IntentarRestablecerPasswordAsync(codigo, passwordNueva, cancellationToken),
+            () => (false, "No fue posible restablecer la contraseña."));
+
+    private async Task<(bool Success, string? ErrorMessage)> IntentarRestablecerPasswordAsync(
+        string codigo,
+        string passwordNueva,
+        CancellationToken cancellationToken)
     {
         var (politicaValida, politicaError) = _passwordValidator.Validate(passwordNueva);
         if (!politicaValida)
@@ -119,6 +134,9 @@ public class AuthService : IAuthService
             usuario.PasswordHash = _passwordHasher.HashPassword(passwordNueva);
             usuario.IntentosFallidos = 0;
             usuario.BloqueadoHasta = null;
+
+            // RF-AUD-05: actúa la cuenta que presenta el código. Nunca se guardan la contraseña, el código ni hashes
+            RegistrarRestablecimiento(usuario.Id, token.Origen);
             await _context.SaveChangesAsync(cancellationToken);
 
             await _sesionService.RevocarSesionesDeUsuarioAsync(usuario.Id, cancellationToken);
@@ -133,17 +151,41 @@ public class AuthService : IAuthService
         }
     }
 
-    public async Task<(bool Success, string? ErrorMessage)> CambiarPasswordAsync(
+    private void RegistrarRestablecimiento(Guid usuarioId, OrigenRestablecimiento? origen)
+        => _auditoria.Registrar(usuarioId, AccionesAuditoria.RestablecerPassword, EntidadesAuditadas.Usuario, usuarioId,
+            new Dictionary<string, object?> { ["credencial"] = "no registrada" },
+            new Dictionary<string, object?>
+            {
+                ["credencial"] = "reemplazada",
+                ["iniciadoPor"] = origen?.ToString() ?? "Desconocido"
+            });
+
+    public Task<(bool Success, string? ErrorMessage)> CambiarPasswordAsync(
         Guid usuarioId,
         string passwordActual,
         string passwordNueva,
         CancellationToken cancellationToken = default)
+        => ReintentoPorConflicto.EjecutarAsync<(bool Success, string? ErrorMessage)>(_context,
+            () => IntentarCambiarPasswordAsync(usuarioId, passwordActual, passwordNueva, cancellationToken),
+            () => (false, MensajeCambioNoRealizado));
+
+    private async Task<(bool Success, string? ErrorMessage)> IntentarCambiarPasswordAsync(
+        Guid usuarioId,
+        string passwordActual,
+        string passwordNueva,
+        CancellationToken cancellationToken)
     {
         var usuario = await _context.Usuarios.FirstOrDefaultAsync(u => u.Id == usuarioId, cancellationToken);
 
         if (usuario is null || !_passwordHasher.VerifyPassword(passwordActual, usuario.PasswordHash))
         {
             return (false, "La contraseña actual es incorrecta.");
+        }
+
+        // Una cuenta desactivada después de autenticar la petición no cambia su contraseña
+        if (!usuario.Activo)
+        {
+            return (false, MensajeCambioNoRealizado);
         }
 
         var (politicaValida, politicaError) = _passwordValidator.Validate(passwordNueva);
@@ -284,9 +326,16 @@ public class AuthService : IAuthService
     private static bool EsViolacionDeIndiceUnico(DbUpdateException ex)
         => ex.InnerException is Microsoft.Data.SqlClient.SqlException sql && sql.Number is 2601 or 2627;
 
-    public async Task<(bool Success, string? ErrorMessage)> ActivarCuentaAsync(
+    public Task<(bool Success, string? ErrorMessage)> ActivarCuentaAsync(
         string token,
         CancellationToken cancellationToken = default)
+        => ReintentoPorConflicto.EjecutarAsync<(bool Success, string? ErrorMessage)>(_context,
+            () => IntentarActivarCuentaAsync(token, cancellationToken),
+            () => (false, "No fue posible activar la cuenta. Intente de nuevo."));
+
+    private async Task<(bool Success, string? ErrorMessage)> IntentarActivarCuentaAsync(
+        string token,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -331,6 +380,7 @@ public class AuthService : IAuthService
 
             usuario.Activo = true;
             usuario.FechaActivacion = ahora;
+            usuario.VersionAdministracion = Guid.NewGuid();
 
             await _context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);

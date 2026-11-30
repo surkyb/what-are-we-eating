@@ -79,9 +79,13 @@ public static class NotificacionesEndpoints
                 return Results.BadRequest(new MensajeResponse("Indique correoActivo: true o false."));
             }
 
-            return await notificaciones.ActualizarCorreoActivoAsync(usuarioId, request.CorreoActivo.Value, ct)
-                ? Results.Ok(new PreferenciasNotificacionResponse(request.CorreoActivo.Value))
-                : Results.Unauthorized();
+            return await notificaciones.ActualizarCorreoActivoAsync(usuarioId, request.CorreoActivo.Value, ct) switch
+            {
+                ResultadoPreferencia.Guardada => Results.Ok(new PreferenciasNotificacionResponse(request.CorreoActivo.Value)),
+                ResultadoPreferencia.NoGuardada => Results.BadRequest(
+                    new MensajeResponse("No fue posible guardar la preferencia. Intente de nuevo.")),
+                _ => Results.Unauthorized()
+            };
         })
         .RequiereOperacion(PoliciesCatalogo.Operaciones.ActualizarPreferenciasNotificacion)
         .WithName("ActualizarPreferenciasNotificacion")

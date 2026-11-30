@@ -15,6 +15,11 @@ El texto de esta bitácora lo redacta el agente (Claude Code) durante el trabajo
 6. **Revisión de la etapa 2.** Después de aprobar el commit de la etapa 1, pedí preparar la etapa 2 para revisarla, con las etapas 3 y 4 fuera del índice, conservando mis tres archivos sin seguimiento y sin commit, push ni tag; también pedí que se me mostraran los archivos incluidos, lo implementado y las pruebas superadas.
 7. **Pruebas de fallo del historial.** Antes de aprobar la etapa 2, pedí agregar las pruebas que faltaban para comprobar que, si falla el registro de auditoría, tampoco se guardan el rechazo, la subida ni la eliminación del documento; ver los resultados y cómo quedaba la etapa preparada, sin commit.
 8. **Aviso cuando no se puede borrar un archivo.** Antes de revisar la etapa 3 pregunté qué ocurre con el archivo físico cuando falla la auditoría de una subida y qué pasa si también falla su eliminación, y pedí una mejora. Después pedí aplicarla: «Hazlo como un cambio independiente: conserva intactos los cambios pendientes de las etapas 3 y 4 y mis tres archivos sin seguimiento. No mezcles ni prepares esos archivos». También pedí su prueba, documentar la mejora y su limitación, y revisar los cambios antes de cualquier commit.
+9. **Preparación de la etapa 3.** Después del commit de la mejora (`6454c`), acepté que el agente preparara la etapa 3, sin commit, para revisarla.
+10. **Pruebas que faltaban en la etapa 3.** El agente informó de los huecos del hallazgo 4 y preguntó si debía agregar las pruebas antes de la revisión. Respondí: «Sí, agrégalas».
+11. **Consulta sobre el 409.** Confirmé el origen de los códigos de restablecimiento, pero no el 409: «Sobre el HTTP 409, todavía no lo confirmo. Muéstrame qué endpoints se verían afectados por el cambio global, qué respuestas cambiarían y qué pruebas verifican ese comportamiento. No modifiques nada todavía».
+12. **Contratos anteriores.** Con ese análisis elegí la tercera opción presentada: «Quiero conservar los contratos anteriores de todas las rutas afectadas por el cambio global. Quita la traducción global de DbUpdateConcurrencyException a 409 y resuelve los conflictos de forma controlada en cada operación, sin guardar cambios basados en datos desactualizados. Es especialmente importante que una activación que pierda el conflicto no reactive una cuenta que acaba de ser desactivada. Conserva los códigos y formatos de respuesta anteriores». Pedí además pruebas de las rutas afectadas y de las operaciones administrativas, incluidas desactivar, reactivar y forzar el restablecimiento, y revisar los cambios, las pruebas y las limitaciones antes de cualquier commit, sin mezclar la etapa 4.
+13. **Correcciones del restablecimiento forzado.** El agente informó de dos cruces que había reproducido y propuso corregirlos. Pedí: «1. Renueva la versión del usuario al forzar el restablecimiento, para impedir que un cambio de contraseña simultáneo invalide ese restablecimiento. 2. Comprueba la versión y el estado de la cuenta al crear una sesión, para impedir que un login con la contraseña anterior genere una sesión después de un restablecimiento forzado». Pedí las pruebas de ambos cruces, comprobar en una copia aislada que las 195 pruebas de la etapa 3 siguieran pasando, no ampliar más el alcance y revisar los resultados antes de decidir el commit.
 
 ## 2. Comprobación de la base (ejecutada por el agente, 2026-11-29)
 
@@ -53,7 +58,7 @@ Propuestas por el agente; las aprobé «con las condiciones que indicas».
 | A | Solo se auditan cambios reales, sin cambiar las respuestas actuales. Cada restablecimiento forzado exitoso cuenta. En desactivación y reactivación se registra `estadoCuenta` (`PendienteActivacion`, `Activo`, `Desactivado`) | Corrige la propuesta anterior del agente (sección 5, hallazgo 1) |
 | C | Registro sin modificación pública, servicios solo para agregar y consultar, sin ruta de edición ni borrado, control en `AppDbContext` que rechaza registros modificados o eliminados al guardar y sin relaciones que los borren en cascada | El control no detiene `ExecuteUpdate`, `ExecuteDelete`, SQL directo ni a un administrador de la base. Sin triggers |
 | D | `usuarioId` es quien actuó; `entidad` es una lista cerrada, con `entidadId` opcional; `desde` y `hasta` en formato `yyyy-MM-dd`, en UTC y con el último día incluido; orden del más reciente al más antiguo; solo Administrador, comprobado en el endpoint y en el servicio; filtro inválido, 400 | El día es el de UTC, como en los reportes |
-| E | `Eliminado` detecta dos eliminaciones simultáneas de un documento (la que pierde recibe 404). Los usuarios llevan una versión que cambia con rol, activación, desactivación y reactivación (conflicto: 409) | El riesgo se identificó leyendo el código; no se ha reproducido |
+| E | `Eliminado` detecta dos eliminaciones simultáneas de un documento (la que pierde recibe 404). Los usuarios llevan una versión que cambia con rol, activación, desactivación y reactivación, y desde el hallazgo 6 también con el restablecimiento forzado (conflicto en operaciones administrativas: 409) | El riesgo se identificó leyendo el código; no se ha reproducido |
 | F | `Microsoft.EntityFrameworkCore.Sqlite` solo en el proyecto de pruebas, en memoria, para las operaciones con transacciones | SQLite no demuestra el comportamiento de SQL Server, que se comprueba aparte |
 
 ### Decisión B — Restablecimiento de contraseña (aprobada)
@@ -151,6 +156,69 @@ Posterior al commit `62fb2` de la etapa 2.
 - El aviso indica que falló el borrado, no que el archivo exista.
 - La prueba se ejecutó en Windows; no en Linux. No se ha comprobado el aviso en el log de la aplicación en contenedor.
 
+### Etapa 3 — Usuarios y contraseñas (pendiente de revisión del estudiante; sin commit)
+
+**Entregado por el agente:**
+
+- Registro de cambio de rol, desactivación y reactivación (RF-AUD-04), y de restablecimiento forzado y restablecimiento completado con código (RF-AUD-05). Cada registro se guarda con el cambio.
+- `ReactivarAsync` recibe quién actúa; la ruta recibe los mismos datos y ahora declara además la respuesta 409.
+- `Usuario.VersionAdministracion` como token de concurrencia: se renueva al cambiar el rol, desactivar, reactivar, activar la cuenta y forzar el restablecimiento (esto último, hallazgo 6).
+- Al crear una sesión, el inicio de sesión escribe la fila del usuario, aunque no haya nada que limpiar, y después guarda la sesión, en una misma transacción: no se crea si la versión cambió desde la lectura (hallazgo 6).
+- Origen y Administrador iniciador en `TokensUnUso`; migración `AuditoriaDeUsuariosYRestablecimientos` (tres columnas nuevas).
+- Ante un conflicto de concurrencia, el cambio y el restablecimiento de contraseña, la activación de la cuenta, el inicio de sesión y la preferencia de correo repiten la operación completa, hasta tres intentos (`ReintentoPorConflicto`). Cada intento descarta lo leído y vuelve a evaluar sus condiciones. No hay traducción global a 409: `ErrorHandlingMiddleware` queda como estaba antes de esta etapa.
+- El cambio de contraseña con sesión comprueba además que la cuenta siga activa.
+- Cambiar el rol, desactivar, reactivar y forzar el restablecimiento no se repiten: la operación que pierde responde 409 con `MensajeResponse`, tratado en `UsuarioAdminService`.
+- Pruebas: `AuditoriaUsuariosTests` y `AuditoriaPasswordTests` (23 casos, 6 de ellos agregados en la primera revisión, hallazgo 4) y `ConflictoDeConcurrenciaTests` (24 casos, 5 de ellos del hallazgo 6).
+
+**Origen de los códigos, confirmado por el estudiante:** «el administrador queda como actor al forzar el restablecimiento y la cuenta como actor cuando utiliza el código. Se registra `iniciadoPor: Administrador` en ambos casos. Los códigos solicitados por el usuario llevan `Propio` y los anteriores cuyo origen no pueda determinarse quedan como `Desconocido`».
+
+**Respuestas cuando otra operación cambia la cuenta durante la petición:**
+
+| Ruta | Si la cuenta se desactivó | Si el otro cambio no impide la operación | Si los tres intentos chocan |
+|---|---|---|---|
+| `POST /auth/login` | 403, sin sesión | respuesta normal | 401 con el mensaje de credenciales incorrectas |
+| `POST /auth/restablecer` | 400 de código inválido o expirado; el código queda sin usar | 200 | 400 «No fue posible restablecer la contraseña.» |
+| `POST /auth/cambiar-password` | 400 «No fue posible cambiar la contraseña.» | 200 | el mismo 400 |
+| `GET /auth/activar` | 400 de enlace inválido o expirado; la cuenta sigue desactivada | 200 | 400 «No fue posible activar la cuenta. Intente de nuevo.» |
+| `PUT /notificaciones/preferencias` | no se probó | 200, conservando los dos cambios | 400 «No fue posible guardar la preferencia. Intente de nuevo.» |
+
+**Decisiones agregadas por el agente, pendientes de confirmación del estudiante:**
+
+1. La comprobación de cuenta activa en el cambio de contraseña. Sin ella, al repetir la operación se cambiaría la contraseña de la cuenta recién desactivada.
+2. Las respuestas de la última columna de la tabla. Usan códigos HTTP que esas rutas ya podían devolver y el formato `MensajeResponse`; los textos de activación y de preferencia son nuevos.
+3. Las cuatro operaciones administrativas conservan el 409. No dependía de la traducción global: lo produce `UsuarioAdminService` (decisión E).
+
+**Verificaciones ejecutadas por el agente en una copia aislada (el commit `6454c` más esta etapa, sin la etapa 4):**
+
+- Compilación completa: 0 advertencias, 0 errores.
+- `dotnet test WhatAreWeEating.slnx`: 200 de 200. Comparadas por nombre, las 195 que pasaban antes de las correcciones del hallazgo 6 siguen aprobadas; las 5 restantes son nuevas. En dos de las anteriores, las de acceso correcto cruzado con un cambio de rol y con una desactivación, la otra operación pasó a lanzarse antes de abrir la transacción en lugar de antes del guardado, porque el guardado quedó dentro de la transacción y SQLite en memoria no admite otra anidada. Sigue ocurriendo entre la lectura y la escritura, y sus comprobaciones no cambiaron.
+- `dotnet ef migrations has-pending-model-changes`: sin cambios pendientes.
+- `ConflictoDeConcurrenciaTests` ejecuta el manejador real de cada ruta sobre SQLite, sin levantar la aplicación, y comprueba los códigos de respuesta y los datos guardados, y el cuerpo en la mayoría de los rechazos. En el restablecimiento el cruce es simulado: ese flujo lee al usuario dentro de su transacción y SQLite en memoria no admite otra a la vez, así que el cambio se hace dentro de la misma transacción y se repite al deshacerla.
+- Cada parte de las correcciones del hallazgo 6 se quitó en una copia distinta:
+  - Renovar la versión al forzar: fallaron los dos cruces con el restablecimiento forzado. Sin ella, el cambio de contraseña respondió 200 y dejó la contraseña nueva, y el inicio de sesión respondió 200 y creó una sesión.
+  - Escribir al usuario al crear la sesión: fallaron 3 pruebas.
+  - La transacción del inicio de sesión: fallaron 4. En tres de ellas la causa es que usan el inicio de la transacción para lanzar el cruce; la que comprueba que la escritura del usuario no se confirma por separado es `Login_CuandoLaSesionNoSeGuarda_TampocoConfirmaLaEscrituraDelUsuario`.
+  - Guardar usuario y sesión en un solo paso: falló la prueba del orden de escritura.
+- Se repitieron las 13 comprobaciones anteriores, quitando cada control en una copia distinta; en todas fallaron pruebas:
+  - Un solo intento (16 pruebas) y no descartar lo leído entre intentos (12).
+  - El reintento de cada ruta por separado: inicio de sesión (6), restablecer (3), cambiar contraseña (4), activar (3) y preferencias (2).
+  - La comprobación de cuenta activa (1).
+  - El token de concurrencia (15). Sin él, la activación que cruza con una desactivación respondió 200 y dejó la cuenta activa.
+  - El tratamiento del 409 al forzar (1), cambiar el rol (5), desactivar (1) y reactivar (1).
+
+**Verificaciones anteriores al cambio de la respuesta 409:**
+
+- Al quitar la renovación de la versión al cambiar el rol falló la prueba de los dos cambios de rol; al quitarla al desactivar y reactivar, las de cruce con esas operaciones; al quitarla al activar, la de cruce con la activación. Estas comprobaciones no se repitieron después.
+- Al modificar temporalmente el cambio de rol, la desactivación o la reactivación para confirmar el cambio antes de registrar la auditoría, falló la prueba de fallo del historial de esa operación. En el cambio de rol fallaron además las cuatro pruebas de conflicto. Tampoco se repitieron.
+- Con un fallo provocado del historial no se confirma el cambio de rol, la desactivación (la cuenta y su sesión siguen activas), la reactivación ni el restablecimiento forzado o completado; en este último, el código queda sin usar. Estas pruebas forman parte de las 200.
+
+**Limitaciones:**
+
+- Efectos de las correcciones del hallazgo 6: todo acceso correcto escribe la fila del usuario. Además, un cambio de rol o un segundo restablecimiento forzado que crucen con un restablecimiento forzado entran en conflicto y, por el código, responden 409; estos dos cruces no se han reproducido.
+- El inicio de sesión escribe primero al usuario y después la sesión para tomar las filas en el mismo orden que quien las revoca. Es una medida contra interbloqueos deducida del código; no se ha probado en SQL Server.
+- Dos contraseñas incorrectas simultáneas podrían contar un solo intento: ese contador no es token de concurrencia. Es una deducción del código; no se ha reproducido.
+- Sin comprobar: SQL Server, incluidos la migración sobre datos existentes, los bloqueos, los posibles interbloqueos y estos cruces; dos inicios de sesión simultáneos; la aplicación levantada, con autenticación y middleware.
+
 ## 5. Hallazgos sobre el trabajo del agente
 
 ### Hallazgo 1 — La propuesta de valores no contemplaba al usuario nunca activado
@@ -159,7 +227,7 @@ Posterior al commit `62fb2` de la etapa 2.
 - **Qué devolvió el agente:** una tabla que representaba la desactivación como `activo: true` → `activo: false`.
 - **Qué estaba mal:** un usuario nunca activado ya tiene `Activo = false`. Al desactivarlo, `activo` no cambia, pero `UsuarioAdminService.DesactivarAsync` llena `FechaActivacion`, y eso impide que se active por el flujo público. El registro propuesto habría mostrado una operación sin cambio.
 - **Cómo se detectó:** lo detectó el propio agente al releer el código y su propuesta, antes de implementar. No lo detectó el estudiante.
-- **Corrección:** propuso registrar `estadoCuenta`, derivado de `Activo` y `FechaActivacion` (decisión A). Corrigió el diseño; todavía no hay código ni prueba de este caso.
+- **Corrección:** propuso registrar `estadoCuenta`, derivado de `Activo` y `FechaActivacion` (decisión A). Implementada en la etapa 3, con la prueba `Desactivar_UnUsuarioNuncaActivado_RegistraDePendienteADesactivado`.
 
 ### Hallazgo 2 — El paquete propuesto traía una dependencia vulnerable
 
@@ -167,3 +235,31 @@ Posterior al commit `62fb2` de la etapa 2.
 - **Qué estaba mal:** la versión 10.0.8 trae `SQLitePCLRaw.lib.e_sqlite3` 2.1.11, con una vulnerabilidad de gravedad alta conocida (GHSA-2m69-gcr7-jv3q).
 - **Cómo se detectó:** aviso `NU1903` al agregar el paquete y al compilar.
 - **Corrección:** el agente fijó `SQLitePCLRaw.lib.e_sqlite3` 2.1.14 en el proyecto de pruebas. La compilación completa volvió a 0 advertencias.
+
+### Hallazgo 3 — La propuesta de concurrencia omitía un efecto sobre otras operaciones
+
+- **Qué devolvió el agente:** en la decisión E propuso una versión dedicada a los cambios administrativos para evitar conflictos con otras escrituras, como los intentos de inicio de sesión.
+- **Qué estaba incompleto:** Entity Framework compara un token de concurrencia en toda actualización de la fila. La versión dedicada evita que esas otras escrituras hagan fallar un cambio administrativo, pero no lo contrario: si el cambio administrativo termina entre la lectura y el guardado de otra operación que actualiza la fila, esta entra en conflicto. Sin tratarlo, la respuesta habría sido un error 500.
+- **Cómo se detectó:** lo detectó el agente al implementar la etapa 3. Al preparar su revisión precisó el alcance (etapa 3, comportamiento 2).
+- **Corrección:** la primera fue una traducción global a 409 en el middleware, retirada después (hallazgo 5). La vigente resuelve el conflicto en cada operación (etapa 3). Los cruces con cambios administrativos se prueban sobre SQLite; no sobre SQL Server.
+
+### Hallazgo 4 — Las pruebas de la etapa 3 no protegían todo lo implementado
+
+- **Qué devolvió el agente:** la etapa 3 con una prueba de concurrencia para el cambio de rol y pruebas de fallo del historial para los restablecimientos.
+- **Qué faltaba:** ninguna prueba falla si se quita la renovación de la versión al desactivar, reactivar o activar una cuenta, y no hay pruebas de fallo del historial para cambio de rol, desactivación ni reactivación.
+- **Cómo se detectó:** lo detectó el agente al preparar la etapa para revisión, quitando cada renovación en una copia aislada y revisando la lista de pruebas.
+- **Corrección:** el agente agregó seis pruebas: tres de conflicto (desactivación, reactivación y activación que terminan antes de guardar un cambio de rol) y tres de fallo del historial (cambio de rol, desactivación y reactivación). No cambió el código de la aplicación. Al repetir las comprobaciones, cada control quitado hace fallar al menos una prueba.
+
+### Hallazgo 5 — La corrección propuesta cambiaba contratos anteriores
+
+- **Qué devolvió el agente:** para corregir el hallazgo 3, una traducción global de `DbUpdateConcurrencyException` a 409, con una sola prueba del middleware.
+- **Qué estaba mal:** cambiaba las respuestas de rutas construidas antes de esta asignación, cuyo contrato debía conservarse. El análisis pedido por el estudiante mostró además que el cuerpo (`status`, `message`) no usaba el formato `MensajeResponse`, que esas cinco rutas no declaraban el 409 y que ninguna prueba ejecutaba esos cruces. En las operaciones administrativas solo se probaba el conflicto del cambio de rol, no el de desactivar, reactivar ni forzar.
+- **Cómo se detectó:** el agente señaló al presentar la etapa que había un cambio de comportamiento pendiente de confirmación. El estudiante no lo confirmó, pidió las rutas, las respuestas y las pruebas afectadas, y eligió conservar los contratos anteriores.
+- **Corrección:** se retiraron la traducción global y su prueba; cada operación resuelve su conflicto y `ConflictoDeConcurrenciaTests` quedó con 19 casos sobre las rutas.
+
+### Hallazgo 6 — El restablecimiento forzado quedaba fuera de la protección de concurrencia
+
+- **Qué devolvió el agente:** en la decisión E y en la etapa 3, una versión del usuario que se renovaba con el cambio de rol, la activación, la desactivación y la reactivación, pero no al forzar un restablecimiento. El inicio de sesión sin intentos ni bloqueo por limpiar creaba la sesión sin escribir la fila del usuario.
+- **Qué estaba mal:** un cambio de contraseña que hubiera leído la cuenta antes del forzado reemplazaba la invalidación, y un inicio de sesión con la contraseña anterior dejaba una sesión sin revocar. Por el código, ambos cruces ya eran posibles antes de esta etapa; la protección agregada no los cubría.
+- **Cómo se detectó:** el agente lo identificó al revisar los conflictos para la corrección del hallazgo 5, reprodujo los dos cruces con pruebas temporales sobre SQLite (respuesta 200 en ambos) y lo presentó como limitación. El estudiante pidió las dos correcciones.
+- **Corrección:** el restablecimiento forzado renueva la versión. Al crear una sesión, el inicio de sesión escribe la fila del usuario en la misma transacción, antes de la sesión; si la versión cambió, repite la operación y vuelve a evaluar la contraseña y el estado de la cuenta. Se agregaron 5 pruebas.

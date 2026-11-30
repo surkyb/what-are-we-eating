@@ -34,7 +34,13 @@ public class SesionService : ISesionService
         _jwt = jwt;
     }
 
-    public async Task<LoginResultado> LoginAsync(string correo, string password, CancellationToken cancellationToken = default)
+    public Task<LoginResultado> LoginAsync(string correo, string password, CancellationToken cancellationToken = default)
+        // Si todos los intentos chocan, no se abre sesión y se responde como cualquier credencial no aceptada
+        => ReintentoPorConflicto.EjecutarAsync(_context,
+            () => IntentarLoginAsync(correo, password, cancellationToken),
+            () => new LoginResultado(ResultadoLogin.CredencialesInvalidas, MensajeCredencialesInvalidas));
+
+    private async Task<LoginResultado> IntentarLoginAsync(string correo, string password, CancellationToken cancellationToken)
     {
         var correoNormalizado = (correo ?? string.Empty).Trim().ToLowerInvariant();
 
@@ -87,8 +93,17 @@ public class SesionService : ISesionService
             Revocada = false
         };
 
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+
+        // Antes de crear la sesión se escribe la fila del usuario, aunque no haya nada que limpiar: así se comprueba que
+        // su versión (contraseña forzada y estado de la cuenta) sigue siendo la leída y queda retenida hasta confirmar.
+        // Va primero para tomar usuario y sesiones en el mismo orden que quien revoca.
+        _context.Entry(usuario).Property(u => u.VersionAdministracion).IsModified = true;
+        await _context.SaveChangesAsync(cancellationToken);
+
         _context.Sesiones.Add(sesion);
         await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         var token = GenerarJwt(sesion);
         return new LoginResultado(ResultadoLogin.Exito, "Inicio de sesión exitoso.", token, sesion.FechaExpiracion);

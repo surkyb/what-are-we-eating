@@ -28,7 +28,7 @@ public interface IUsuarioAdminService
     Task<AdminResultado> DesactivarAsync(Guid actorId, Guid usuarioId, CancellationToken cancellationToken = default);
 
     /// <summary>Reactiva a un usuario desactivado.</summary>
-    Task<AdminResultado> ReactivarAsync(Guid usuarioId, CancellationToken cancellationToken = default);
+    Task<AdminResultado> ReactivarAsync(Guid actorId, Guid usuarioId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Invalida la contraseña actual (ninguna contraseña podrá producir el nuevo hash), revoca las sesiones

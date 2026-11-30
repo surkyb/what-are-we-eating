@@ -114,17 +114,23 @@ public class NotificacionService : INotificacionService
         => _context.Usuarios.AsNoTracking().Where(u => u.Id == usuarioId)
             .Select(u => u.CorreoNotificacionesActivo).FirstOrDefaultAsync(cancellationToken);
 
-    public async Task<bool> ActualizarCorreoActivoAsync(Guid usuarioId, bool correoActivo, CancellationToken cancellationToken = default)
+    public Task<ResultadoPreferencia> ActualizarCorreoActivoAsync(Guid usuarioId, bool correoActivo, CancellationToken cancellationToken = default)
+        => ReintentoPorConflicto.EjecutarAsync(_context,
+            () => IntentarActualizarCorreoActivoAsync(usuarioId, correoActivo, cancellationToken),
+            () => ResultadoPreferencia.NoGuardada);
+
+    private async Task<ResultadoPreferencia> IntentarActualizarCorreoActivoAsync(
+        Guid usuarioId, bool correoActivo, CancellationToken cancellationToken)
     {
         var usuario = await _context.Usuarios.FirstOrDefaultAsync(u => u.Id == usuarioId, cancellationToken);
         if (usuario is null)
         {
-            return false;
+            return ResultadoPreferencia.UsuarioNoEncontrado;
         }
 
         usuario.CorreoNotificacionesActivo = correoActivo;
         await _context.SaveChangesAsync(cancellationToken);
-        return true;
+        return ResultadoPreferencia.Guardada;
     }
 
     private static NotificacionDto ADto(Notificacion n)

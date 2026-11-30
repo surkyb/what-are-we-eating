@@ -20,6 +20,9 @@ El texto de esta bitácora lo redacta el agente (Claude Code) durante el trabajo
 11. **Consulta sobre el 409.** Confirmé el origen de los códigos de restablecimiento, pero no el 409: «Sobre el HTTP 409, todavía no lo confirmo. Muéstrame qué endpoints se verían afectados por el cambio global, qué respuestas cambiarían y qué pruebas verifican ese comportamiento. No modifiques nada todavía».
 12. **Contratos anteriores.** Con ese análisis elegí la tercera opción presentada: «Quiero conservar los contratos anteriores de todas las rutas afectadas por el cambio global. Quita la traducción global de DbUpdateConcurrencyException a 409 y resuelve los conflictos de forma controlada en cada operación, sin guardar cambios basados en datos desactualizados. Es especialmente importante que una activación que pierda el conflicto no reactive una cuenta que acaba de ser desactivada. Conserva los códigos y formatos de respuesta anteriores». Pedí además pruebas de las rutas afectadas y de las operaciones administrativas, incluidas desactivar, reactivar y forzar el restablecimiento, y revisar los cambios, las pruebas y las limitaciones antes de cualquier commit, sin mezclar la etapa 4.
 13. **Correcciones del restablecimiento forzado.** El agente informó de dos cruces que había reproducido y propuso corregirlos. Pedí: «1. Renueva la versión del usuario al forzar el restablecimiento, para impedir que un cambio de contraseña simultáneo invalide ese restablecimiento. 2. Comprueba la versión y el estado de la cuenta al crear una sesión, para impedir que un login con la contraseña anterior genere una sesión después de un restablecimiento forzado». Pedí las pruebas de ambos cruces, comprobar en una copia aislada que las 195 pruebas de la etapa 3 siguieran pasando, no ampliar más el alcance y revisar los resultados antes de decidir el commit.
+14. **Aprobación de la etapa 3.** «Apruebo el commit de la etapa 3 con el contenido del árbol `b6d60a0`». Pedí hacer únicamente ese commit, sin la etapa 4 ni mis tres archivos y sin push ni tag; dejar documentadas las comprobaciones pendientes de SQL Server y de la aplicación levantada para la integración final, y pasar después a revisar la etapa 4.
+15. **Preparación de la etapa 4.** «Parte del commit `a9378`, repite las pruebas en una copia aislada y actualiza la cifra de pruebas de la bitácora». Pedí además que los títulos de la etapa 2 y de la mejora reflejaran sus commits, incluir los cambios pendientes de la bitácora de las etapas anteriores sin reescribir sus registros, dejar fuera mis tres archivos sin seguimiento, no hacer commit, push ni tag, y mostrarme los archivos, los cambios, las pruebas y las limitaciones.
+16. **Pruebas de los filtros sobre la ruta.** «Sí, agrega las pruebas de los filtros directamente sobre la ruta. Comprueba que cada filtro y sus combinaciones devuelvan los registros correctos, incluyendo usuario, entidad, identificador y fechas». Pedí no cambiar el código de la aplicación si las pruebas confirmaban que funciona, no modificar el alcance de la etapa ni mis tres archivos, repetir la suite completa en una copia aislada y revisar los resultados y el diff, sin commit, push ni tag.
 
 ## 2. Comprobación de la base (ejecutada por el agente, 2026-11-29)
 
@@ -102,7 +105,7 @@ Todavía ninguna operación de negocio registra eventos.
 - Aprobó el commit de esta etapa. Antes del commit, el agente repitió la suite sobre una copia aislada del contenido preparado: 141 de 141.
 - No consta su revisión técnica del código y de las pruebas, ni que haya ejecutado la suite.
 
-### Etapa 2 — Solicitudes y documentos (pendiente de revisión del estudiante; sin commit)
+### Etapa 2 — Solicitudes y documentos (commit `62fb2`, aprobado por el estudiante)
 
 **Entregado por el agente:**
 
@@ -128,7 +131,7 @@ Todavía ninguna operación de negocio registra eventos.
 
 **Sin comprobar:** SQL Server; dos resoluciones simultáneas de una solicitud con auditoría (SQLite no actualiza `RowVersion`). En el rechazo y la eliminación, el error de escritura del historial llega como excepción desde el servicio; la respuesta HTTP de ese caso no se probó.
 
-### Mejora — Aviso cuando no se puede borrar un archivo (pendiente de revisión del estudiante; sin commit)
+### Mejora — Aviso cuando no se puede borrar un archivo (commit `6454c`, aprobado por el estudiante)
 
 Posterior al commit `62fb2` de la etapa 2.
 
@@ -156,7 +159,7 @@ Posterior al commit `62fb2` de la etapa 2.
 - El aviso indica que falló el borrado, no que el archivo exista.
 - La prueba se ejecutó en Windows; no en Linux. No se ha comprobado el aviso en el log de la aplicación en contenedor.
 
-### Etapa 3 — Usuarios y contraseñas (pendiente de revisión del estudiante; sin commit)
+### Etapa 3 — Usuarios y contraseñas (commit `a9378`, aprobado por el estudiante)
 
 **Entregado por el agente:**
 
@@ -182,7 +185,7 @@ Posterior al commit `62fb2` de la etapa 2.
 | `GET /auth/activar` | 400 de enlace inválido o expirado; la cuenta sigue desactivada | 200 | 400 «No fue posible activar la cuenta. Intente de nuevo.» |
 | `PUT /notificaciones/preferencias` | no se probó | 200, conservando los dos cambios | 400 «No fue posible guardar la preferencia. Intente de nuevo.» |
 
-**Decisiones agregadas por el agente, pendientes de confirmación del estudiante:**
+**Decisiones propuestas por el agente y confirmadas por el estudiante al aprobar el commit:** «1. Cambiar la contraseña requiere que la cuenta siga activa. 2. Si se agotan los tres intentos, login responde 401 y las otras cuatro rutas responden 400, con los mensajes indicados. 3. Los conflictos administrativos de cambio de rol, desactivación, reactivación y restablecimiento forzado conservan el 409».
 
 1. La comprobación de cuenta activa en el cambio de contraseña. Sin ella, al repetir la operación se cambiaría la contraseña de la cuenta recién desactivada.
 2. Las respuestas de la última columna de la tabla. Usan códigos HTTP que esas rutas ya podían devolver y el formato `MensajeResponse`; los textos de activación y de preferencia son nuevos.
@@ -218,6 +221,49 @@ Posterior al commit `62fb2` de la etapa 2.
 - El inicio de sesión escribe primero al usuario y después la sesión para tomar las filas en el mismo orden que quien las revoca. Es una medida contra interbloqueos deducida del código; no se ha probado en SQL Server.
 - Dos contraseñas incorrectas simultáneas podrían contar un solo intento: ese contador no es token de concurrencia. Es una deducción del código; no se ha reproducido.
 - Sin comprobar: SQL Server, incluidos la migración sobre datos existentes, los bloqueos, los posibles interbloqueos y estos cruces; dos inicios de sesión simultáneos; la aplicación levantada, con autenticación y middleware.
+
+**Pendiente para la integración final (nada de esto se ha ejecutado):**
+
+- SQL Server en contenedor, en un proyecto de Compose propio:
+  - Migraciones de la asignación sobre una base nueva y sobre una con datos anteriores.
+  - Cada evento auditado y la forma en que queda su registro.
+  - Dos resoluciones simultáneas de una solicitud y dos eliminaciones simultáneas de un documento.
+  - Cruces de las rutas de la tabla anterior y de las operaciones administrativas, incluidos el cambio de contraseña y el inicio de sesión contra un restablecimiento forzado, y los de un cambio de rol y un segundo forzado contra ese restablecimiento.
+  - Dos inicios de sesión simultáneos de la misma cuenta, bloqueos e interbloqueos.
+  - Dos contraseñas incorrectas simultáneas.
+  - Entradas más largas que su columna.
+  - Persistencia del historial después de `docker compose down`, sin borrar volúmenes.
+- Aplicación levantada:
+  - Autenticación con un token real, autorización por rol y middleware.
+  - Códigos y cuerpos de las respuestas, incluidas las de un rechazo y una eliminación cuando falla la escritura del historial.
+  - El aviso de borrado fallido en el log del contenedor.
+
+### Etapa 4 — Consulta e inmutabilidad (pendiente de revisión del estudiante; sin commit)
+
+**Entregado por el agente:** `GET /admin/auditoria` con los filtros de la decisión D, la operación nueva `ConsultarAuditoria` (solo Administrador, sin modificar las existentes), comprobación del rol también en el servicio, y pruebas de filtros, límites del rango, entradas inválidas, autorización e inmutabilidad (`AuditoriaConsultaTests` y `AuditoriaInmutabilidadTests`, 39 casos, 17 de ellos agregados en la revisión, hallazgo 7). La validación del rango de fechas es la misma de los reportes.
+
+**Verificaciones ejecutadas por el agente en una copia aislada (el commit `a9378` más esta etapa):**
+
+- Compilación completa: 0 advertencias, 0 errores.
+- `dotnet test WhatAreWeEating.slnx`: 239 de 239 (las 200 del commit `a9378` y 39 de esta etapa).
+- `dotnet ef migrations has-pending-model-changes`: sin cambios pendientes.
+- `WhatAreWeEating.Core` no referencia otros proyectos.
+- Las 17 pruebas agregadas ejecutan el manejador real de la ruta sobre la base en memoria y comparan los registros devueltos y su orden: sin filtros; cada filtro por separado, con dos valores para usuario, entidad e identificador; las dos fechas juntas; los cinco filtros juntos; los cinco menos uno, en sus cinco variantes, y una combinación sin resultados. No prueban todas las combinaciones posibles. Pasaron sin cambiar el código de la aplicación.
+- Primera ronda, con 222 pruebas: se hicieron 20 alteraciones, cada una en una copia distinta. En 15 fallaron pruebas y en 5 siguieron pasando todas: la ruta dejaba de entregar al servicio el usuario, la entidad, el identificador o las fechas, o intercambiaba el usuario con el identificador (hallazgo 7).
+- Segunda ronda, con 239: se repitieron las 20 y se agregaron 3 (la ruta ignora solo `desde`, ignora solo `hasta` o intercambia las fechas). En las 23 fallaron pruebas:
+  - En el servicio: quitar el filtro por usuario, entidad o identificador, quitar `desde` o `hasta`, excluir el último día, quitar el orden y quitar la comprobación del rol.
+  - En la autorización y la validación: permitir la consulta a ambos roles, quitar la política de la ruta, aceptar cualquier entidad e ignorar un identificador inválido.
+  - En los filtros de la ruta: las 8 alteraciones que pierden o cruzan un filtro. En ellas solo fallaron casos de la prueba nueva.
+  - En la inmutabilidad: agregar una ruta de borrado, acceder al historial desde otro servicio y hacer pública la modificación de una propiedad del registro.
+- En la primera ronda, una prueba temporal, que no forma parte del proyecto, mostró además que la ruta devolvía los valores anterior y nuevo como objetos JSON y la fecha en UTC. Las pruebas del proyecto no comprueban esas dos cosas sobre la ruta.
+
+**Limitaciones:**
+
+- La consulta no tiene paginación: devuelve todos los registros que cumplen los filtros.
+- La prueba de rutas solo revisa las rutas de los grupos `Map…Endpoints` cuyo patrón contiene «auditoria». La prueba que revisa el código es una búsqueda de texto sobre `src`, sin las migraciones, y no detecta una modificación escrita dentro de los cuatro archivos permitidos.
+- El control de `AppDbContext` actúa al guardar entidades; no detiene `ExecuteUpdate`, `ExecuteDelete` ni SQL directo. La protección es de la aplicación: quien tenga acceso a la base de datos puede alterar el historial.
+- Sin comprobar: SQL Server, incluida la traducción de los filtros y el orden; la aplicación levantada, con un token real, el middleware y las respuestas 401 y 403.
+- Falta documentar en el README cómo provocar cada evento y consultar con cada filtro.
 
 ## 5. Hallazgos sobre el trabajo del agente
 
@@ -263,3 +309,10 @@ Posterior al commit `62fb2` de la etapa 2.
 - **Qué estaba mal:** un cambio de contraseña que hubiera leído la cuenta antes del forzado reemplazaba la invalidación, y un inicio de sesión con la contraseña anterior dejaba una sesión sin revocar. Por el código, ambos cruces ya eran posibles antes de esta etapa; la protección agregada no los cubría.
 - **Cómo se detectó:** el agente lo identificó al revisar los conflictos para la corrección del hallazgo 5, reprodujo los dos cruces con pruebas temporales sobre SQLite (respuesta 200 en ambos) y lo presentó como limitación. El estudiante pidió las dos correcciones.
 - **Corrección:** el restablecimiento forzado renueva la versión. Al crear una sesión, el inicio de sesión escribe la fila del usuario en la misma transacción, antes de la sesión; si la versión cambió, repite la operación y vuelve a evaluar la contraseña y el estado de la cuenta. Se agregaron 5 pruebas.
+
+### Hallazgo 7 — Las pruebas de la consulta no comprobaban que la ruta aplicara los filtros
+
+- **Qué devolvió el agente:** en la etapa 4, pruebas de cada filtro sobre el servicio y pruebas de la ruta que solo comprobaban el código de respuesta.
+- **Qué faltaba:** ninguna prueba falla si la ruta ignora el usuario, la entidad, el identificador o las fechas, o si intercambia el usuario con el identificador. El Administrador recibiría resultados sin filtrar con la suite en verde.
+- **Cómo se detectó:** lo detectó el agente al preparar la etapa para revisión, alterando la ruta en copias aisladas. Una prueba temporal mostró que la ruta actual filtra correctamente: el defecto está en las pruebas, no en el código.
+- **Corrección:** el estudiante pidió probar los filtros directamente sobre la ruta, solos y combinados. El agente agregó 17 casos que comparan los registros devueltos, sobre datos en los que cada registro se distingue del buscado en una sola condición. No cambió el código de la aplicación. Al repetir las alteraciones, cada pérdida o cruce de un filtro hace fallar casos nuevos.

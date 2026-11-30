@@ -21,6 +21,7 @@ public class AppDbContext : DbContext
 
     public DbSet<Notificacion> Notificaciones => Set<Notificacion>();
     public DbSet<Documento> Documentos => Set<Documento>();
+    public DbSet<RegistroAuditoria> RegistrosAuditoria => Set<RegistroAuditoria>();
 
     // Recetas
     public DbSet<Receta> Recetas => Set<Receta>();
@@ -36,5 +37,31 @@ public class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+    }
+
+    // Las sobrecargas sin acceptAllChangesOnSuccess pasan por estas dos
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        ProtegerHistorialDeAuditoria();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        ProtegerHistorialDeAuditoria();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    /// <summary>
+    /// RF-AUD-06: el historial solo admite altas. No cubre ExecuteUpdate, ExecuteDelete, SQL directo
+    /// ni cambios hechos por fuera de la aplicación.
+    /// </summary>
+    private void ProtegerHistorialDeAuditoria()
+    {
+        if (ChangeTracker.Entries<RegistroAuditoria>()
+            .Any(e => e.State is EntityState.Modified or EntityState.Deleted))
+        {
+            throw new InvalidOperationException("El historial de auditoría no se puede modificar ni eliminar.");
+        }
     }
 }

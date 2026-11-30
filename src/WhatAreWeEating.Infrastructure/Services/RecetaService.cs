@@ -196,6 +196,7 @@ public class RecetaService : IRecetaService
         }
 
         var despensa = await _context.Despensas.FirstOrDefaultAsync(d => d.UsuarioId == usuarioId, ct);
+        var despensaNueva = despensa is null;
         if (despensa is null)
         {
             despensa = new Despensa { Id = Guid.NewGuid(), UsuarioId = usuarioId };
@@ -204,6 +205,7 @@ public class RecetaService : IRecetaService
 
         var item = await _context.DespensaIngredientes
             .FirstOrDefaultAsync(di => di.DespensaId == despensa.Id && di.IngredienteId == ingredienteId, ct);
+        var itemNuevo = item is null;
         if (item is null)
         {
             _context.DespensaIngredientes.Add(new DespensaIngrediente
@@ -217,7 +219,28 @@ public class RecetaService : IRecetaService
             item.Unidad = unidadFinal;
         }
 
-        await _context.SaveChangesAsync(ct);
+        try
+        {
+            await _context.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // El índice único de la despensa y la clave de sus ingredientes rechazan la segunda de dos altas
+            // simultáneas. Solo es ese caso si la fila que íbamos a crear ya existe; cualquier otro fallo se propaga
+            var ganoOtra =
+                (despensaNueva && await _context.Despensas.AsNoTracking()
+                    .AnyAsync(d => d.UsuarioId == usuarioId, ct))
+                || (itemNuevo && await _context.DespensaIngredientes.AsNoTracking()
+                    .AnyAsync(di => di.DespensaId == despensa.Id && di.IngredienteId == ingredienteId, ct));
+            if (!ganoOtra)
+            {
+                throw;
+            }
+
+            return new(ResultadoReceta.GuardadoSimultaneo,
+                Mensaje: "Otra operación modificó la despensa al mismo tiempo. Intente de nuevo.");
+        }
+
         return new(ResultadoReceta.Ok, new DespensaItemDto(ingredienteId, ingrediente.Nombre, cantidad, unidadFinal));
     }
 

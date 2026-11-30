@@ -168,6 +168,21 @@ Las cantidades de recetas y despensa se guardan en columnas `decimal(10,2)`. La 
 
 Para provocarlo, con una sesión iniciada, envía `PUT /despensa/ingredientes/{id}` con `{"cantidad": 1000000000000, "unidad": "g"}` y después con `{"cantidad": 0.001, "unidad": "g"}`: ambas responden 400. En `POST /recetas` se aplica la misma regla a cada ingrediente.
 
+## Otros rechazos controlados
+
+| Caso | Respuesta | Antes | Cómo provocarlo |
+| :--- | :--- | :--- | :--- |
+| Guardados simultáneos en la despensa que crean el mismo registro | Uno se guarda y los que chocan reciben **409**; basta con repetirlos | 500 | Con un usuario sin ese ingrediente en su despensa, envía a la vez varios `PUT /despensa/ingredientes/{id}` (bloque de abajo). |
+
+Para los guardados simultáneos, en PowerShell. Antes asigna a `$TOKEN` el token de una sesión de rol `Estandar` (la despensa no admite al Administrador) y a `$ID` el id de un ingrediente que no esté en esa despensa:
+
+```powershell
+$cuerpo = New-TemporaryFile; '{"cantidad": 1, "unidad": "g"}' | Set-Content $cuerpo -Encoding ascii
+curl.exe --parallel --parallel-immediate -s -o NUL -w "%{http_code}\n" -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data-binary "@$cuerpo" "http://localhost:5228/despensa/ingredientes/$($ID)?intento=[1-8]"
+```
+
+Que aparezca el 409 depende de que las peticiones coincidan; con el ingrediente ya guardado todas responden 200.
+
 ## Notificaciones
 
 Todas las operaciones exigen sesión (`Authorization: Bearer <token>`); sin ella responden 401. Cada notificación se entrega por **dos canales**: dentro del sistema (`GET /notificaciones`) y por **correo**, que solo se **encola** en `CorreosEnCola` (nunca se envía dentro de la operación que la origina, así que la operación termina bien aunque el servidor de correo esté caído). Los criterios comprobables están en [docs/criterios-notificaciones-reportes.md](docs/criterios-notificaciones-reportes.md).

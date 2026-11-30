@@ -110,7 +110,7 @@ Todavía ninguna operación de negocio registra eventos.
 - Ejecutó `git status --short` y `git diff --cached` y compartió la salida.
 - Revisó la versión preparada de esta bitácora, consideró adecuadas la estructura y la separación entre su participación y el trabajo del agente, y pidió comprobar las citas y actualizar el estado de esta etapa.
 - Aprobó el commit de esta etapa. Antes del commit, el agente repitió la suite sobre una copia aislada del contenido preparado: 141 de 141.
-- No consta su revisión técnica del código y de las pruebas, ni que haya ejecutado la suite.
+- Hizo su propia revisión técnica del código y de las pruebas, y ejecutó la suite con `dotnet test`.
 
 ### Etapa 2 — Solicitudes y documentos (commit `62fb2`, aprobado por el estudiante)
 

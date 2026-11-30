@@ -2,12 +2,13 @@
 
 Sistema de gestión y planificación de recetas — Programación III · ITLA · 2026-C-3.
 
-Permite gestionar y organizar un catálogo de recetas, registrar los ingredientes disponibles en la despensa de cada usuario y determinar qué recetas se pueden preparar con lo que hay disponible. Construido con .NET 10, Entity Framework Core y SQL Server, dividido en un **Core** transversal (control de acceso, permisos, documentos, notificaciones, reportes, auditoría), un **módulo de negocio** de recetas independiente y una **API Web** host.
+Permite gestionar y organizar un catálogo de recetas, registrar los ingredientes disponibles en la despensa de cada usuario y determinar qué recetas se pueden preparar con lo que hay disponible. Construido con .NET 10, Entity Framework Core y SQL Server, dividido en un **Core** transversal (control de acceso, permisos, documentos, notificaciones, reportes, auditoría), un **módulo de negocio** de recetas independiente, una **API Web** host y un **front web** (carpeta `web/`).
 
 ## Estructura del repositorio
 
 ```
 WhatAreWeEating.slnx
+web/                                # Front web (TanStack Start, React); usa solo la API. Ver web/README.md
 docs/                               # Bitácoras, máquina de estados y verificación de requisitos
 src/
 ├── WhatAreWeEating.Api             # Host Web API, autenticación JWT, endpoints, Swagger
@@ -23,7 +24,7 @@ Reglas de dependencia: Core no referencia a nadie; Recetas referencia Core; Infr
 
 ## Contenedor
 
-Todo el proyecto (API, SQL Server y los archivos de los documentos) corre en contenedores. Lo único que hay que tener instalado es **Docker** (Docker Desktop o Docker Engine con el plugin Compose).
+Todo el proyecto (front web, API, SQL Server y los archivos de los documentos) corre en contenedores. Lo único que hay que tener instalado es **Docker** (Docker Desktop o Docker Engine con el plugin Compose).
 
 1. **Clonar y preparar la configuración** (único paso previo; `.env` no se versiona):
    ```bash
@@ -33,12 +34,16 @@ Todo el proyecto (API, SQL Server y los archivos de los documentos) corre en con
    ```
    En PowerShell: `Copy-Item .env.example .env`. El archivo `.env.example` ya trae valores de ejemplo para todas las variables y el proyecto levanta con ellos; para probar el clima real, escribe tu clave en `OPENWEATHER_API_KEY` (ver [API externa](#api-externa)).
 
-2. **Levantar el proyecto** (construye la imagen, crea la base, aplica las migraciones y siembra el Administrador, sin ningún paso manual):
+2. **Levantar el proyecto** (construye las imágenes, crea la base, aplica las migraciones y siembra el Administrador, sin ningún paso manual):
    ```bash
    docker compose up --build
    ```
 
-3. **Dirección donde responde:** **http://localhost:5228** (el puerto sale de `APP_PORT` en `.env`). Comprobación: `http://localhost:5228/` devuelve `status = Healthy`. Swagger está en **http://localhost:5228/swagger**.
+3. **Direcciones donde responde:**
+   - **La aplicación:** **http://localhost:3000** (el puerto sale de `WEB_PORT` en `.env`; si falta, es 3000).
+   - **La API:** **http://localhost:5228** (`APP_PORT`). Comprobación: `http://localhost:5228/` devuelve `status = Healthy`. Swagger está en **http://localhost:5228/swagger**.
+
+   La primera vez, la base tarda en estar lista: si la aplicación muestra «No se pudo conectar con la API», espera unos segundos y reintenta.
 
 4. **Detener el proyecto:**
    ```bash
@@ -46,9 +51,25 @@ Todo el proyecto (API, SQL Server y los archivos de los documentos) corre en con
    ```
    Sin `-v`, conserva los datos (ver más abajo). **`docker compose down -v` borra los volúmenes y con ellos todos los datos y documentos.**
 
-Solo la API publica un puerto; SQL Server no es accesible desde fuera de la composición y la API lo encuentra por su nombre de servicio (`db`), no por `localhost`.
+Solo el front y la API publican un puerto; SQL Server no es accesible desde fuera de la composición y la API lo encuentra por su nombre de servicio (`db`), no por `localhost`. El front reenvía `/api/...` a la API por la red interna (`http://api:8080`), así que la API no necesita CORS.
 
 **Usuario administrador de ejemplo** (sembrado desde `.env`): `admin@whatareweeating.test` con la contraseña de `SEED_ADMIN_PASSWORD` (`Admin12345` en el ejemplo).
+
+### Primer recorrido en la aplicación
+
+Una instalación nueva empieza sin categorías, ingredientes ni recetas.
+
+1. En **http://localhost:3000** entra con el Administrador de ejemplo y, abre **Catálogos** (está en el menú **Más**, o en el botón ☰ si la ventana es angosta) y crea al menos una categoría y un ingrediente.
+2. Cierra la sesión y crea una cuenta en **Crear una cuenta** (nace con rol Estándar).
+3. Para activarla sin un servidor de correo, lee el correo de la cola (cambia la dirección por la que registraste):
+   ```bash
+   docker compose exec -T db sqlcmd -C -S localhost -d WhatAreWeEating -y 0 -Q "SELECT TOP 1 Cuerpo FROM CorreosEnCola WHERE Destinatario='ana@example.com' ORDER BY FechaCreacion DESC"
+   ```
+   Copia el enlace y ábrelo (responde la API con la confirmación) o pégalo en **http://localhost:3000/activar**. Sirve una sola vez.
+4. Entra con esa cuenta, crea una receta y envíala a revisión desde **Mis recetas**.
+5. Con el Administrador, publícala o recházala en **Revisión**.
+
+Para recuperar una contraseña, el código sale de la misma consulta y se escribe en **/restablecer**. Las demás funciones, pantalla por pantalla, están en [web/README.md](web/README.md#cómo-provocar-cada-función).
 
 ### Los datos sobreviven
 

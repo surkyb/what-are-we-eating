@@ -27,6 +27,8 @@ Thumbs.db
 # Lo que la imagen no necesita
 tests/
 docs/
+# El front tiene su propia imagen (web/Dockerfile)
+web/
 *.md
 *.png
 *.txt

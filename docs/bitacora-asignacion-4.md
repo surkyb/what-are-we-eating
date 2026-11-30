@@ -27,6 +27,8 @@ El texto de esta bitácora lo redacta el agente (Claude Code) durante el trabajo
 18. **Integración final.** El agente propuso un plan y lo aprobé: «Empieza la integración usando un proyecto de Docker independiente y sin tocar los volúmenes existentes». Condiciones: no abrir ni mostrar mi `.env` ni guardar secretos en el repositorio; no detener ni borrar contenedores o volúmenes existentes; ante un error de la aplicación, detenerse antes de modificar el código y mostrarme la reproducción, la causa y la corrección propuesta; sin commit, push ni tag sin mi aprobación; registrar en la bitácora las pruebas ejecutadas, las que pasaron y las pendientes. Prioridad: SQL Server y persistencia de los registros; después autenticación, eventos, filtros y concurrencia; luego README y bitácora. Sin funcionalidades nuevas.
 19. **Corrección de los dos errores de concurrencia.** El agente mostró la reproducción, la causa y la corrección propuesta de cada uno, con el límite de la segunda, y preguntó: «¿Preparo la corrección de los errores, con sus pruebas y sin commit?». Respondí: «Sí, ambos».
 20. **Cierre de la documentación.** Tras pedir la revisión del árbol `3e85ea5` (archivos, diff de los servicios, la prueba modificada y la correspondencia de las pruebas con ese árbol), respondí: «Apruebo el commit del árbol `3e85ea5`, aceptando las limitaciones que identificaste». Pedí precisar el hallazgo 8 y continuar con el README, la comparación de un registro real con un commit y la revisión de la rúbrica, sin funcionalidades nuevas, sin corregir el escenario del bloqueo vencido y sin tag ni push sin mi autorización.
+21. **Commit de la documentación, clon limpio y etiqueta.** «Apruebo el commit con el contenido exacto del árbol `8374e5f`». Pedí hacer únicamente ese commit sin mis tres archivos, revisar un clon limpio siguiendo el README con la suite completa y, solo si todo pasaba, crear la etiqueta `asignacion-4` y subir únicamente esa etiqueta. Condición: ante una prueba fallida, documentación que no reprodujera los pasos o un problema de Git, detenerse antes de la etiqueta.
+22. **Corrección del README.** El agente se detuvo, mostró el paso que faltaba y preguntó: «¿Corrijo el README y registro el fallo en la bitácora, sin commit?». Respondí: «Sí, corrige».
 
 ## 2. Comprobación de la base (ejecutada por el agente, 2026-11-29)
 
@@ -337,6 +339,12 @@ Posterior al commit `62fb2` de la etapa 2.
 
 En un clon nuevo en `0840f`, con `.env` copiado de `.env.example` y un proyecto de Compose con otro nombre y puerto para no usar volúmenes existentes, `docker compose up --build` creó la base vacía y aplicó las 16 migraciones. Se ejecutó en Windows PowerShell 5.1 el bloque «Provocar cada evento y consultarlo», tomado del README aún sin commit; solo se sustituyeron el puerto y las dos contraseñas que el bloque pide teclear. Resultado: 10 registros, uno por operación (dos cambios de rol); por entidad `Documento` 2, por elemento 2, combinados 5 y 403 para el Estándar, como indica el README. Tras `docker compose down` sin `-v` y `up`, la cantidad y la suma de comprobación de los registros fueron las mismas. El comando de las pruebas de auditoría ejecutó 111 pruebas y la suite completa 244, sin errores (en el árbol de trabajo).
 
+### Clon limpio del commit `7f92124` y corrección del README (ejecutado por el agente)
+
+**Clon limpio:** el commit tiene el árbol `8374e5f`. Con una base vacía en el puerto 5228 y un proyecto de Compose con otro nombre, el bloque del README generó 10 registros y 403 para el Estándar; los 10 registros se conservaron tras `down` sin `-v` y `up`. El comando de la sección «Pruebas» ejecutó 244 pruebas y el de auditoría 111, sin errores. Para ejecutar el bloque se sustituyeron las dos contraseñas que pide teclear y se añadió una línea que muestra el valor de `iniciadoPor`. El bloque no reproducía el restablecimiento iniciado por el propio usuario (hallazgo 9), así que no se creó ni se subió la etiqueta.
+
+**Corrección:** el bloque pide y usa un código propio (`/auth/recuperar` y `/auth/restablecer`) y muestra los dos registros `RestablecerPassword`. Se ejecutó, tomado del README aún sin commit, con la aplicación de `7f92124` y una base nueva y vacía (solo se sustituyeron las dos contraseñas y el puerto, y se añadieron al final dos líneas de comprobación): 11 registros; por usuario Administrador 7, por entidad `Documento` 2, por elemento 2, por fechas 11, combinados 5; un registro con `iniciadoPor: Propio` y otro con `Administrador`, ambos con el usuario como actor; 403 para el Estándar. La persistencia no se repitió con este bloque. No cambió el código de la aplicación.
+
 ## 5. Hallazgos sobre el trabajo del agente
 
 ### Hallazgo 1 — La propuesta de valores no contemplaba al usuario nunca activado
@@ -395,6 +403,14 @@ En un clon nuevo en `0840f`, con `.env` copiado de `.env.example` y un proyecto 
 - **Qué estaba mal:** `Login_ConPasswordIncorrectaCruzadoConUnCambioDeRol` dependía de un `SaveChanges` que el intento fallido dejó de usar. El cambio de rol ya no ocurría y la prueba pasaba sin comprobar el cruce.
 - **Cómo se detectó:** lo detectó el agente al revisar, antes de presentar la corrección, qué pruebas dependían de ese punto.
 - **Corrección:** el cruce se provoca antes del `UPDATE` del usuario y la prueba comprueba también el rol guardado. Con la mutación que vuelve a guardar el intento con `SaveChanges`, la prueba falla porque detecta que el cambio de rol no se conserva (queda `Estandar`: el cruce no ocurre); el contador permanece en 1, así que no detecta un conteo perdido. El conteo simultáneo lo protegen las pruebas de `BloqueoSimultaneoTests`.
+
+### Hallazgo 9 — El README no reproducía el restablecimiento iniciado por el propio usuario
+
+- **Qué se pidió:** una sección «Auditoría» del README que dijera cómo provocar cada evento, y la revisión contra la rúbrica.
+- **Qué devolvió el agente:** un bloque que solo completaba el restablecimiento forzado por un Administrador, y una revisión de la rúbrica que daba los eventos auditados «sin pendientes detectados».
+- **Qué estaba mal:** el restablecimiento debe identificar si lo inició el usuario o un Administrador (RF-AUD-05) y la revisión contempla ambos casos. Siguiendo el README solo aparecía `iniciadoPor: Administrador`. La aplicación y sus pruebas sí cubrían los dos; el error estaba en la documentación y en su revisión. La primera verificación desde una base vacía no lo detectó porque comprobó que las cifras coincidieran con lo que el propio README anunciaba.
+- **Cómo se detectó:** lo detectó el agente al revisar el clon limpio del commit, mostrando el `valorNuevo` de los registros `RestablecerPassword` y comparándolo con lo que se revisa en la entrega. Se detuvo antes de crear la etiqueta.
+- **Corrección:** se agregó el paso 10 y la consulta de ambos registros, y se actualizó el total esperado a 11 (verificado en la sección anterior).
 
 ## 6. Comparación entre un registro de auditoría y un commit de git
 

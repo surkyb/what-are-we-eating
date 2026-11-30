@@ -91,6 +91,11 @@ public class RecetaService : IRecetaService
 
         foreach (var linea in nueva.Ingredientes ?? [])
         {
+            if (!ReglasCantidad.SePuedeGuardar(linea.Cantidad))
+            {
+                return Invalido<RecetaDto>(ReglasCantidad.MensajeFueraDeRango);
+            }
+
             var ingrediente = await _context.Ingredientes.FirstOrDefaultAsync(i => i.Id == linea.IngredienteId, ct);
             var unidad = string.IsNullOrWhiteSpace(linea.Unidad) ? ingrediente?.UnidadBase : linea.Unidad.Trim();
             if (ingrediente is null || linea.Cantidad <= 0 || string.IsNullOrEmpty(unidad) || unidad.Length > 50
@@ -183,6 +188,11 @@ public class RecetaService : IRecetaService
         if (ingrediente is null || cantidad < 0 || string.IsNullOrEmpty(unidadFinal) || unidadFinal.Length > 50)
         {
             return Invalido<DespensaItemDto>("El ingrediente debe existir, la cantidad no puede ser negativa y la unidad es obligatoria.");
+        }
+
+        if (!ReglasCantidad.SePuedeGuardar(cantidad))
+        {
+            return Invalido<DespensaItemDto>(ReglasCantidad.MensajeFueraDeRango);
         }
 
         var despensa = await _context.Despensas.FirstOrDefaultAsync(d => d.UsuarioId == usuarioId, ct);

@@ -162,6 +162,12 @@ También puedes usar **Swagger** (`http://localhost:5228/swagger`): `POST /auth/
 
 La autorización se decide en `DocumentoService` (servidor), no solo en el endpoint (RD-06). Un archivo ausente o vacío da un 400 controlado (RD-07).
 
+## Límites de las cantidades
+
+Las cantidades de recetas y despensa se guardan en columnas `decimal(10,2)`. La API responde **400** si una cantidad pasa de `99999999.99` o trae más de dos decimales; antes respondía 500 en el primer caso y redondeaba en silencio en el segundo (`0.001` quedaba en `0`).
+
+Para provocarlo, con una sesión iniciada, envía `PUT /despensa/ingredientes/{id}` con `{"cantidad": 1000000000000, "unidad": "g"}` y después con `{"cantidad": 0.001, "unidad": "g"}`: ambas responden 400. En `POST /recetas` se aplica la misma regla a cada ingrediente.
+
 ## Notificaciones
 
 Todas las operaciones exigen sesión (`Authorization: Bearer <token>`); sin ella responden 401. Cada notificación se entrega por **dos canales**: dentro del sistema (`GET /notificaciones`) y por **correo**, que solo se **encola** en `CorreosEnCola` (nunca se envía dentro de la operación que la origina, así que la operación termina bien aunque el servidor de correo esté caído). Los criterios comprobables están en [docs/criterios-notificaciones-reportes.md](docs/criterios-notificaciones-reportes.md).

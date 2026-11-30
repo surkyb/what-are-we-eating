@@ -29,6 +29,7 @@ El texto de esta bitácora lo redacta el agente (Claude Code) durante el trabajo
 20. **Cierre de la documentación.** Tras pedir la revisión del árbol `3e85ea5` (archivos, diff de los servicios, la prueba modificada y la correspondencia de las pruebas con ese árbol), respondí: «Apruebo el commit del árbol `3e85ea5`, aceptando las limitaciones que identificaste». Pedí precisar el hallazgo 8 y continuar con el README, la comparación de un registro real con un commit y la revisión de la rúbrica, sin funcionalidades nuevas, sin corregir el escenario del bloqueo vencido y sin tag ni push sin mi autorización.
 21. **Commit de la documentación, clon limpio y etiqueta.** «Apruebo el commit con el contenido exacto del árbol `8374e5f`». Pedí hacer únicamente ese commit sin mis tres archivos, revisar un clon limpio siguiendo el README con la suite completa y, solo si todo pasaba, crear la etiqueta `asignacion-4` y subir únicamente esa etiqueta. Condición: ante una prueba fallida, documentación que no reprodujera los pasos o un problema de Git, detenerse antes de la etiqueta.
 22. **Corrección del README.** El agente se detuvo, mostró el paso que faltaba y preguntó: «¿Corrijo el README y registro el fallo en la bitácora, sin commit?». Respondí: «Sí, corrige».
+23. **Corrección del bloque al pegarlo.** Pegué en mi terminal el bloque del README y fallaron las operaciones de Administrador. Con la corrección preparada fuera del repositorio, la pegué y funcionó. El agente preguntó: «¿Autorizas corregir el README, hacer el commit y mover el tag?», después de explicar que el commit incluiría el README y la bitácora, que ejecutaría la suite y que, si pasaba, movería `asignacion-4` y subiría solo la rama y esa etiqueta. Respondí: «Sí, autorizo».
 
 ## 2. Comprobación de la base (ejecutada por el agente, 2026-11-29)
 
@@ -411,6 +412,14 @@ En un clon nuevo en `0840f`, con `.env` copiado de `.env.example` y un proyecto 
 - **Qué estaba mal:** el restablecimiento debe identificar si lo inició el usuario o un Administrador (RF-AUD-05) y la revisión contempla ambos casos. Siguiendo el README solo aparecía `iniciadoPor: Administrador`. La aplicación y sus pruebas sí cubrían los dos; el error estaba en la documentación y en su revisión. La primera verificación desde una base vacía no lo detectó porque comprobó que las cifras coincidieran con lo que el propio README anunciaba.
 - **Cómo se detectó:** lo detectó el agente al revisar el clon limpio del commit, mostrando el `valorNuevo` de los registros `RestablecerPassword` y comparándolo con lo que se revisa en la entrega. Se detuvo antes de crear la etiqueta.
 - **Corrección:** se agregó el paso 10 y la consulta de ambos registros, y se actualizó el total esperado a 11 (verificado en la sección anterior).
+
+### Hallazgo 10 — El bloque del README fallaba al pegarlo en la terminal
+
+- **Qué se pidió:** un README que pudiera seguirse al pie de la letra.
+- **Qué devolvió el agente:** un bloque para pegar que pedía dos contraseñas con `Read-Host`, verificado sustituyendo esas dos líneas y ejecutándolo como archivo.
+- **Qué estaba mal:** al pegarlo, `Read-Host` no esperó la respuesta y tomó texto del propio bloque: la contraseña del Administrador quedó como `pletarlo con el código de la cola`. Después hubo respuestas 401, 404 y 400 y las consultas mostraron cero. La forma en que el agente lo verificó no podía detectarlo.
+- **Cómo se detectó:** al revisar la rúbrica, el agente señaló que nunca había probado pegar el bloque; el estudiante lo pegó en su terminal y mostró el fallo.
+- **Corrección:** el bloque va entre `. {` y `}` y sin líneas vacías, para que PowerShell lo lea completo antes de ejecutar. El agente ejecutó esa versión como archivo y el estudiante la pegó en su terminal: esperó las dos contraseñas, mostró los restablecimientos `Propio` y `Administrador` y terminó con `Estandar: 403`, sin errores en la salida enviada. La base ya tenía registros de pruebas anteriores, así que los totales fueron mayores que los de una base nueva. No se probó en otras terminales.
 
 ## 6. Comparación entre un registro de auditoría y un commit de git
 

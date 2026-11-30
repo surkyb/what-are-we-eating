@@ -331,14 +331,14 @@ Un filtro inválido responde 400 con un mensaje. La API no tiene ninguna ruta pa
 
 ### Provocar cada evento y consultarlo
 
-Con el proyecto levantado como indica [Contenedor](#contenedor) (`docker compose up --build`), abre PowerShell en la carpeta del repositorio y pega el bloque completo. Pide la contraseña del Administrador (la de `SEED_ADMIN_PASSWORD` en tu `.env`) y una contraseña para los usuarios de prueba (mínimo 8 caracteres, con letra y número). Cada ejecución crea usuarios nuevos, así que se puede repetir. Los correos no se envían: el token y el código se leen de la cola.
+Con el proyecto levantado como indica [Contenedor](#contenedor) (`docker compose up --build`), abre PowerShell en la carpeta del repositorio y pega el bloque completo. Pide la contraseña del Administrador (la de `SEED_ADMIN_PASSWORD` en tu `.env`) y una contraseña para los usuarios de prueba (mínimo 8 caracteres, con letra y número). El bloque va entre `. {` y `}` para que PowerShell lo lea completo antes de preguntar (sin eso, las preguntas pueden tomar como respuesta parte del texto pegado); si no empieza solo, pulsa **Enter**. Cada ejecución crea usuarios nuevos, así que se puede repetir. Los correos no se envían: el token y el código se leen de la cola.
 
 ```powershell
+. {
 $api = "http://localhost:5228"
 $claveAdmin = Read-Host "Contraseña del Administrador (SEED_ADMIN_PASSWORD)"
 $clave = Read-Host "Contraseña para los usuarios de prueba"
 $clave2 = "${clave}x1"
-
 function Enviar($metodo, $ruta, $cuerpo = $null, $token = $null) {
     $a = @{ Uri = "$api$ruta"; Method = $metodo; Headers = @{} }
     if ($token) { $a.Headers.Authorization = "Bearer $token" }
@@ -360,37 +360,30 @@ function NuevoUsuario($nombre) {
     Enviar Get "/auth/activar?token=$(DeLaCola $correo 'token=([A-Za-z0-9_\-%]+)')" | Out-Null
     $correo
 }
-
 $admin = Entrar "admin@whatareweeating.test" $claveAdmin
 $ana = NuevoUsuario "ana"; $beto = NuevoUsuario "beto"
 $tAna = Entrar $ana $clave; $tBeto = Entrar $beto $clave
 $idAna = ((Enviar Get "/admin/usuarios" -token $admin) | Where-Object correo -eq $ana).id
-
 # 1 y 2. Aprobar y rechazar solicitudes
 $s1 = Enviar Post "/permisos/solicitudes" @{ permiso = "directorio.consultar" } $tAna
 $s2 = Enviar Post "/permisos/solicitudes" @{ permiso = "directorio.consultar" } $tBeto
 Enviar Post "/permisos/solicitudes/$($s1.id)/aprobar" -token $admin | Out-Null
 Enviar Post "/permisos/solicitudes/$($s2.id)/rechazar" @{ motivo = "No corresponde" } $admin | Out-Null
-
 # 3 y 4. Subir y eliminar un documento
 $archivo = Join-Path $env:TEMP "auditoria.txt"; Set-Content $archivo "prueba de auditoria"
 $doc = (curl.exe -s -X POST "$api/documentos" -H "Authorization: Bearer $tAna" -F "archivo=@$archivo;type=text/plain") | ConvertFrom-Json
 Enviar Delete "/documentos/$($doc.id)" -token $tAna | Out-Null
-
 # 5, 6 y 7. Cambiar rol (y devolverlo), desactivar y reactivar
 Enviar Put "/admin/usuarios/$idAna/rol" @{ rol = "Administrador" } $admin | Out-Null
 Enviar Put "/admin/usuarios/$idAna/rol" @{ rol = "Estandar" } $admin | Out-Null
 Enviar Post "/admin/usuarios/$idAna/desactivar" -token $admin | Out-Null
 Enviar Post "/admin/usuarios/$idAna/reactivar" -token $admin | Out-Null
-
 # 8 y 9. Forzar el restablecimiento y completarlo con el código de la cola
 Enviar Post "/admin/usuarios/$idAna/forzar-restablecimiento" -token $admin | Out-Null
 Enviar Post "/auth/restablecer" @{ codigo = (DeLaCola $ana 'es:\s+(\S{43})'); passwordNueva = $clave2 } | Out-Null
-
 # 10. Restablecimiento iniciado por el propio usuario: pide el código y lo usa
 Enviar Post "/auth/recuperar" @{ correo = $ana } | Out-Null
 Enviar Post "/auth/restablecer" @{ codigo = (DeLaCola $ana 'es:\s+(\S{43})'); passwordNueva = "${clave}x2" } | Out-Null
-
 # Consultas: todo el historial y cada filtro
 function Historial($filtro = "") { Enviar Get "/admin/auditoria$filtro" -token $admin | ForEach-Object { $_ } }
 $todo = @(Historial)
@@ -403,12 +396,11 @@ $hoy = [DateTime]::UtcNow.ToString("yyyy-MM-dd")
 "Por fechas (hoy, UTC): $(@(Historial "?desde=$hoy&hasta=$hoy").Count)"
 "Combinados (Administrador + Usuario + usuario ana): $(@(Historial "?usuarioId=$idAdmin&entidad=Usuario&entidadId=$idAna").Count)"
 Historial "?entidadId=$($s1.id)" | ConvertTo-Json -Depth 5
-
 # Los dos restablecimientos de ana: iniciadoPor "Propio" (el más reciente) y "Administrador"
 Historial "?entidad=Usuario&entidadId=$idAna" | Where-Object accion -eq "RestablecerPassword" | ConvertTo-Json -Depth 5
-
 # Sin permiso: un Estándar recibe 403
 try { Enviar Get "/admin/auditoria" -token $tBeto | Out-Null } catch { "Estandar: $([int]$_.Exception.Response.StatusCode)" }
+}
 ```
 
 Sobre una base recién creada, la tabla muestra 11 registros (uno por operación; el rol se cambia dos veces y la contraseña se restablece dos veces) y las consultas devuelven: por entidad `Documento` 2, por elemento 2, combinados 5 (dos cambios de rol, desactivación, reactivación y forzado). Los dos registros `RestablecerPassword` muestran en `valorNuevo.iniciadoPor` quién inició cada uno: `Propio` (paso 10) y `Administrador` (pasos 8 y 9). Los completa el propio usuario, así que él es el `usuarioActorId`. La última línea es `Estandar: 403`. En una base usada los totales por usuario, entidad y fechas serán mayores.

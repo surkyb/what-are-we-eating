@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using WhatAreWeEating.Core.Auditoria;
 using WhatAreWeEating.Core.Entities;
 using WhatAreWeEating.Core.Enums;
@@ -35,9 +36,12 @@ public class DocumentoService : IDocumentoService
     private readonly DocumentoOptions _options;
     private readonly TimeProvider _time;
     private readonly IAuditoriaService _auditoria;
+    private readonly ILogger<DocumentoService>? _logger;
 
-    public DocumentoService(AppDbContext context, DocumentoOptions options, TimeProvider time, IAuditoriaService auditoria)
+    public DocumentoService(AppDbContext context, DocumentoOptions options, TimeProvider time, IAuditoriaService auditoria,
+        ILogger<DocumentoService>? logger = null)
     {
+        _logger = logger;
         _auditoria = auditoria;
         _context = context;
         _options = options;
@@ -223,8 +227,20 @@ public class DocumentoService : IDocumentoService
         return limpio.Length > 100 ? limpio[..100] : limpio;
     }
 
-    private static void Borrar(string ruta)
+    // Si no se puede borrar, la respuesta de la subida no cambia: solo queda un aviso para el operador.
+    // El aviso lleva la clave y el tipo de error; no la excepción ni su mensaje, que incluyen la ruta completa
+    private void Borrar(string ruta)
     {
-        try { File.Delete(ruta); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        try
+        {
+            File.Delete(ruta);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger?.LogWarning(
+                "No se pudo borrar el archivo {Clave} tras una subida no completada ({TipoError}). " +
+                "Puede haber quedado huérfano; revise el almacenamiento y la base antes de borrarlo.",
+                Path.GetFileName(ruta), ex.GetType().Name);
+        }
     }
 }

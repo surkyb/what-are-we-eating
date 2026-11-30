@@ -14,6 +14,7 @@ El texto de esta bitácora lo redacta el agente (Claude Code) durante el trabajo
 5. **Implementación por etapas.** Tras aprobar la decisión B: «Puedes continuar con las etapas de implementación según las decisiones acordadas». Sobre la etapa 1 pedí un resumen de los cambios y el estado de git antes de su commit, y que no hubiera commit sin mi aprobación.
 6. **Revisión de la etapa 2.** Después de aprobar el commit de la etapa 1, pedí preparar la etapa 2 para revisarla, con las etapas 3 y 4 fuera del índice, conservando mis tres archivos sin seguimiento y sin commit, push ni tag; también pedí que se me mostraran los archivos incluidos, lo implementado y las pruebas superadas.
 7. **Pruebas de fallo del historial.** Antes de aprobar la etapa 2, pedí agregar las pruebas que faltaban para comprobar que, si falla el registro de auditoría, tampoco se guardan el rechazo, la subida ni la eliminación del documento; ver los resultados y cómo quedaba la etapa preparada, sin commit.
+8. **Aviso cuando no se puede borrar un archivo.** Antes de revisar la etapa 3 pregunté qué ocurre con el archivo físico cuando falla la auditoría de una subida y qué pasa si también falla su eliminación, y pedí una mejora. Después pedí aplicarla: «Hazlo como un cambio independiente: conserva intactos los cambios pendientes de las etapas 3 y 4 y mis tres archivos sin seguimiento. No mezcles ni prepares esos archivos». También pedí su prueba, documentar la mejora y su limitación, y revisar los cambios antes de cualquier commit.
 
 ## 2. Comprobación de la base (ejecutada por el agente, 2026-11-29)
 
@@ -121,6 +122,34 @@ Todavía ninguna operación de negocio registra eventos.
 - `dotnet ef migrations has-pending-model-changes`: sin cambios pendientes.
 
 **Sin comprobar:** SQL Server; dos resoluciones simultáneas de una solicitud con auditoría (SQLite no actualiza `RowVersion`). En el rechazo y la eliminación, el error de escritura del historial llega como excepción desde el servicio; la respuesta HTTP de ese caso no se probó.
+
+### Mejora — Aviso cuando no se puede borrar un archivo (pendiente de revisión del estudiante; sin commit)
+
+Posterior al commit `62fb2` de la etapa 2.
+
+**Situación:** si una subida no se completa, `DocumentoService` borra el archivo que había escrito. Cuando ese borrado fallaba con `IOException` o `UnauthorizedAccessException`, el error se ignoraba sin dejar rastro: podía quedar un archivo sin fila en la base ni registro de auditoría. El agente lo explicó al responder la pregunta del estudiante y propuso un aviso en el log del servidor.
+
+**Entregado por el agente:**
+
+- Ante ese fallo, el servicio escribe un aviso con la clave de almacenamiento y el tipo de error. No escribe el contenido, el nombre original, datos del usuario ni la ruta completa, y no adjunta la excepción, cuyo mensaje incluye la ruta. La clave sigue fuera de los valores de auditoría y de las respuestas de la API.
+- La respuesta de la subida no cambia. Sin migraciones ni paquetes nuevos. El logger es un parámetro opcional del constructor, así que las pruebas anteriores no cambiaron.
+- Prueba `Subir_CuandoTampocoSePuedeBorrarElArchivo_DejaUnAvisoSoloConLaClaveYElTipoDeError`: antes del guardado reemplaza el archivo por una carpeta en la misma ruta, provoca el fallo del guardado y compara el nivel y el texto exacto del aviso, sin excepción adjunta.
+
+**Verificaciones ejecutadas por el agente en copias aisladas (el commit `62fb2` más esta mejora, sin las etapas 3 y 4):**
+
+- Compilación completa: 0 advertencias, 0 errores.
+- `dotnet test WhatAreWeEating.slnx`: 153 de 153.
+- Sin la escritura del aviso falló solo la prueba nueva (152 de 153).
+- `dotnet ef migrations has-pending-model-changes`: sin cambios pendientes.
+- Con una prueba temporal, que no forma parte del proyecto, el contenedor de dependencias entregó el logger al servicio. Esa prueba repite los registros necesarios; no levanta la aplicación.
+
+**Limitación:** el aviso ayuda a detectar un borrado fallido, pero no garantiza la limpieza. El «todo o nada» de la auditoría cubre la base de datos, no el sistema de archivos.
+
+- No hay reintentos ni proceso de limpieza.
+- Si el proceso se interrumpe antes de intentar el borrado, puede quedar el archivo sin ningún aviso.
+- Si el guardado se confirma pero se pierde la confirmación, el servicio borraría el archivo aunque existan el documento y su registro; por eso el aviso pide revisar la base. Es una deducción del código; no se ha reproducido.
+- El aviso indica que falló el borrado, no que el archivo exista.
+- La prueba se ejecutó en Windows; no en Linux. No se ha comprobado el aviso en el log de la aplicación en contenedor.
 
 ## 5. Hallazgos sobre el trabajo del agente
 

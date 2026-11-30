@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging;
 using WhatAreWeEating.Core.Auditoria;
 using WhatAreWeEating.Core.Entities;
 using WhatAreWeEating.Core.Enums;
@@ -162,6 +163,37 @@ public sealed class AuditoriaDocumentosTests : IDisposable
         Assert.Equal((false, (DateTime?)null), (guardado.Eliminado, guardado.FechaEliminacion));
     }
 
+    [Fact]
+    public async Task Subir_CuandoTampocoSePuedeBorrarElArchivo_DejaUnAvisoSoloConLaClaveYElTipoDeError()
+    {
+        // Preparar: antes de guardar, una carpeta ocupa el lugar del archivo (no se puede borrar) y el guardado falla
+        var ruta = string.Empty;
+        var fallo = new AntesDeGuardar(() =>
+        {
+            ruta = Assert.Single(Directory.GetFiles(_carpeta));
+            File.Delete(ruta);
+            Directory.CreateDirectory(ruta);
+            throw new DbUpdateException("fallo provocado");
+        });
+        using var contexto = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).AddInterceptors(fallo).Options);
+        var avisos = new AvisosCapturados();
+        var servicio = new DocumentoService(contexto, new DocumentoOptions(_carpeta, 1024), new RelojFijo(),
+            new AuditoriaService(contexto, new RelojFijo()), avisos);
+
+        // Actuar
+        await servicio.SubirAsync(Guid.NewGuid(), "nota-privada.txt", "text/plain", Bytes("hola"));
+
+        // Verificar: el texto exacto descarta ruta, nombre original y contenido; no se adjunta la excepción
+        var tipoError = Record.Exception(() => File.Delete(ruta))!.GetType().Name;
+        Assert.Equal(
+            (LogLevel.Warning,
+                $"No se pudo borrar el archivo {Path.GetFileName(ruta)} tras una subida no completada ({tipoError}). " +
+                "Puede haber quedado huérfano; revise el almacenamiento y la base antes de borrarlo.",
+                (Exception?)null),
+            Assert.Single(avisos.Entradas));
+    }
+
     private static object Valores(Guid duenoId, bool eliminado) => new
     {
         existe = true, nombre = "nota.txt", tipo = "text/plain", tamanoBytes = 4, propietarioId = duenoId, eliminado
@@ -174,6 +206,20 @@ public sealed class AuditoriaDocumentosTests : IDisposable
 
     private DocumentoService Servicio(AppDbContext contexto)
         => new(contexto, new DocumentoOptions(_carpeta, 1024), new RelojFijo(), new AuditoriaService(contexto, new RelojFijo()));
+}
+
+/// <summary>Guarda en memoria lo que el servicio escribe en el log.</summary>
+internal sealed class AvisosCapturados : ILogger<DocumentoService>
+{
+    public List<(LogLevel Nivel, string Mensaje, Exception? Error)> Entradas { get; } = [];
+
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+        Func<TState, Exception?, string> formatter)
+        => Entradas.Add((logLevel, formatter(state, exception), exception));
 }
 
 /// <summary>Ejecuta una acción una sola vez, justo antes del primer guardado.</summary>

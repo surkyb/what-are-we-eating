@@ -11,7 +11,7 @@ public sealed record RecetaDto(
 
 public sealed record IngredienteNuevo(Guid IngredienteId, decimal Cantidad, string? Unidad);
 
-public sealed record RecetaNueva(string? Nombre, string? Descripcion, string? Instrucciones, Guid CategoriaId, IReadOnlyList<IngredienteNuevo>? Ingredientes);
+public sealed record RecetaNueva(string? Nombre, string? Descripcion, string? Instrucciones, Guid CategoriaId, IReadOnlyList<IngredienteNuevo?>? Ingredientes);
 
 public sealed record ElementoCatalogoDto(Guid Id, string Nombre, string? UnidadBase = null);
 

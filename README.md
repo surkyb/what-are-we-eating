@@ -162,6 +162,29 @@ También puedes usar **Swagger** (`http://localhost:5228/swagger`): `POST /auth/
 
 La autorización se decide en `DocumentoService` (servidor), no solo en el endpoint (RD-06). Un archivo ausente o vacío da un 400 controlado (RD-07).
 
+## Límites de las cantidades
+
+Las cantidades de recetas y despensa se guardan en columnas `decimal(10,2)`. La API responde **400** si una cantidad pasa de `99999999.99` o trae más de dos decimales; antes respondía 500 en el primer caso y redondeaba en silencio en el segundo (`0.001` quedaba en `0`).
+
+Para provocarlo, con una sesión iniciada, envía `PUT /despensa/ingredientes/{id}` con `{"cantidad": 1000000000000, "unidad": "g"}` y después con `{"cantidad": 0.001, "unidad": "g"}`: ambas responden 400. En `POST /recetas` se aplica la misma regla a cada ingrediente.
+
+## Otros rechazos controlados
+
+| Caso | Respuesta | Antes | Cómo provocarlo |
+| :--- | :--- | :--- | :--- |
+| Guardados simultáneos en la despensa que crean el mismo registro | Uno se guarda y los que chocan reciben **409**; basta con repetirlos | 500 | Con un usuario sin ese ingrediente en su despensa, envía a la vez varios `PUT /despensa/ingredientes/{id}` (bloque de abajo). |
+| `POST /recetas` con un elemento vacío en la lista de ingredientes | **400** | 500 | Envía `"ingredientes": [null]`. |
+| Correo con alguno de estos caracteres: `< > ( ) [ ] , ; : " \` | **400** | Se aceptaba el registro | `POST /auth/registro` con `"correo": "x<otro@example.com>"`. La misma validación se aplica al reenviar la activación, al pedir la recuperación de contraseña y al correo del administrador inicial. |
+
+Para los guardados simultáneos, en PowerShell. Antes asigna a `$TOKEN` el token de una sesión de rol `Estandar` (la despensa no admite al Administrador) y a `$ID` el id de un ingrediente que no esté en esa despensa:
+
+```powershell
+$cuerpo = New-TemporaryFile; '{"cantidad": 1, "unidad": "g"}' | Set-Content $cuerpo -Encoding ascii
+curl.exe --parallel --parallel-immediate -s -o NUL -w "%{http_code}\n" -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data-binary "@$cuerpo" "http://localhost:5228/despensa/ingredientes/$($ID)?intento=[1-8]"
+```
+
+Que aparezca el 409 depende de que las peticiones coincidan; con el ingrediente ya guardado todas responden 200.
+
 ## Notificaciones
 
 Todas las operaciones exigen sesión (`Authorization: Bearer <token>`); sin ella responden 401. Cada notificación se entrega por **dos canales**: dentro del sistema (`GET /notificaciones`) y por **correo**, que solo se **encola** en `CorreosEnCola` (nunca se envía dentro de la operación que la origina, así que la operación termina bien aunque el servidor de correo esté caído). Los criterios comprobables están en [docs/criterios-notificaciones-reportes.md](docs/criterios-notificaciones-reportes.md).

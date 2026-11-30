@@ -43,6 +43,7 @@ namespace WhatAreWeEating.Infrastructure.Migrations
                         .HasColumnType("nvarchar(256)");
 
                     b.Property<string>("Estado")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
@@ -57,9 +58,14 @@ namespace WhatAreWeEating.Infrastructure.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<int>("Intentos")
+                        .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(0);
+
+                    b.Property<DateTime?>("ReservadoHasta")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("UltimoError")
                         .HasColumnType("nvarchar(max)");
@@ -258,6 +264,10 @@ namespace WhatAreWeEating.Infrastructure.Migrations
 
                     b.HasIndex("SolicitanteId");
 
+                    b.HasIndex("SolicitanteId", "Permiso")
+                        .IsUnique()
+                        .HasFilter("[Estado] = 'Pendiente'");
+
                     b.ToTable("SolicitudesPermiso", (string)null);
                 });
 
@@ -441,6 +451,7 @@ namespace WhatAreWeEating.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Estado")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasMaxLength(30)

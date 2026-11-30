@@ -171,7 +171,7 @@ Todas las operaciones exigen sesión (`Authorization: Bearer <token>`); sin ella
 | `GET /notificaciones[?soloNoLeidas=true]` | RF-NOT-04 | Solo las propias, con `leida`. |
 | `POST /notificaciones/{id}/leer` | RF-NOT-05 | 200 si es propia; **403** si es de otro usuario; 404 si no existe. |
 | `GET` / `PUT /notificaciones/preferencias` | RF-NOT-07 | `{"correoActivo": false}` apaga el correo; la notificación interna se mantiene. Activo por defecto. |
-| `GET /admin/correos[?estado=Pendiente\|Enviado\|Fallido]` | RF-NOT-11 | Solo Administrador (Estándar: 403). Estado, intentos, fechas y último error de cada correo. |
+| `GET /admin/correos[?estado=Pendiente\|Enviado\|Fallido]` | RF-NOT-11 | Solo Administrador (Estándar: 403). Estado, intentos, fechas y último error de cada correo. `estado` admite solo esos tres nombres (sin distinguir mayúsculas); cualquier otro valor, incluidos números y listas con comas, responde **400**. |
 
 ### Eventos que generan notificaciones
 
@@ -245,6 +245,8 @@ curl -s $A/notificaciones -H "Authorization: Bearer $TN"         # RecetaRechaza
 encolados                                                        # el mismo número: no se encoló correo
 ```
 
+**Casos límite:** dos decisiones simultáneas sobre la misma receta dan un 200 y un **409**, con una sola notificación al autor; dos solicitudes de permiso iguales a la vez dan 201 y **409**; un motivo de rechazo de más de **500 caracteres** (recetas y permisos) da **400**. Todas las fechas se guardan y se devuelven en UTC, con `Z`.
+
 ### Cola de correos y procesador
 
 - **Estados:** `Pendiente`, `Enviado`, `Fallido`. Cada correo guarda `Intentos`, `FechaCreacion`, `FechaUltimoIntento`, `FechaEnvio` y `UltimoError` (sin la contraseña SMTP).
@@ -263,6 +265,7 @@ encolados                                                        # el mismo núm
   curl -s "$A/admin/correos?estado=Fallido"   -H "Authorization: Bearer $TAD"   # Intentos 3, Estado Fallido
   curl -s -o /dev/null -w "%{http_code}\n" $A/admin/correos -H "Authorization: Bearer $TN"   # 403 para un Estándar
   ```
+- **Dos procesadores a la vez:** antes de enviar, cada procesador reserva el correo (`ReservadoHasta`) y solo quien guarda la reserva lo envía; el otro lo reporta como `Omitido`. La reserva no se guarda si, desde que leyó el correo, cambiaron la reserva, el estado o los intentos. Si un procesador se cae a mitad de un envío, el correo vuelve a intentarse cuando la reserva vence (5 minutos).
 - **Sin duplicados (RF-NOT-12):** con un SMTP que responde, ejecutar el procesador dos veces seguidas envía cada correo una sola vez; la segunda corrida reporta `Enviados=0` y `FechaEnvio` no cambia. Para probarlo sin una cuenta real (Docker Desktop): abra el [Servidor SMTP de prueba local](#servidor-smtp-de-prueba-local) cambiando en su primera línea `[Net.IPAddress]::Loopback` por `[Net.IPAddress]::Any` (así lo alcanza el contenedor), genere una notificación con el correo activo y ejecute dos veces:
   ```bash
   docker compose --profile correo run --rm -e Smtp__Host=host.docker.internal -e Smtp__Port=2525 -e Smtp__EnableSsl=false --entrypoint dotnet mailworker WhatAreWeEating.MailWorker.dll
@@ -276,7 +279,7 @@ Ambos usan agregación real en la consulta (`GROUP BY` en SQL Server, no un list
 | Reporte | Pregunta que responde | Qué devuelve |
 | :--- | :--- | :--- |
 | `GET /reportes/solicitudes-permiso` (Core) | ¿Cuántas solicitudes de permiso hay por mes y estado? | Una fila por (año, mes, estado) con `cantidad`, y `total`. |
-| `GET /reportes/recetas-por-categoria` (negocio) | **¿Qué categorías producen recetas que el Administrador aprueba y cuáles se rechazan?** | Una fila por categoría: `total`, `publicadas`, `rechazadas`, `enRevision` y `tasaAprobacion` = publicadas / (publicadas + rechazadas) (`null` si aún no hubo decisiones). `publicadas` incluye las `Archivada` (fueron aprobadas antes de archivarse). Se calcula sobre el estado actual: una rechazada que su autor retoma a `Borrador` deja de contar como rechazada. Filtra por la fecha de creación de la receta. |
+| `GET /reportes/recetas-por-categoria` (negocio) | **¿Qué categorías producen recetas que el Administrador aprueba y cuáles se rechazan?** | Una fila por categoría: `total`, `publicadas`, `rechazadas`, `enRevision` y `tasaAprobacion` = publicadas / (publicadas + rechazadas) (`null` si aún no hubo decisiones). `publicadas` incluye las `Archivada` (fueron aprobadas antes de archivarse). `rechazadas` incluye toda receta que haya sido rechazada alguna vez, aunque su autor la haya retomado o ya esté publicada (en ese caso cuenta en las dos columnas; varios rechazos de la misma receta cuentan una vez). Filtra por la fecha de creación de la receta. |
 
 Siga primero el bloque de «Notificaciones»: crea los datos con la fecha de hoy. Cada reporte se consulta con dos rangos sobre esos mismos datos: el de hoy los cuenta y uno anterior devuelve `total` 0. Las fechas de los registros se guardan en **UTC**, por eso `HOY` se calcula con `date -u`.
 
@@ -506,7 +509,7 @@ Las pruebas (xUnit) ejercitan el Core, la máquina de estados de Receta y los se
 dotnet test WhatAreWeEating.slnx
 ```
 
-Resultado esperado: todas las pruebas superadas y `Con error: 0`. Las pruebas son independientes entre sí (cada una arma sus propios datos) y pasan en cualquier orden. Cada una lleva las tres fases `// Preparar`, `// Actuar` y `// Verificar`, verifica un solo comportamiento y su nombre dice cuál.
+Resultado esperado: todas las pruebas superadas y `Con error: 0`. Las pruebas son independientes entre sí (cada una arma sus propios datos) y pasan en cualquier orden. Las pruebas de la Práctica 5 y de la auditoría marcan las tres fases `// Preparar`, `// Actuar` y `// Verificar`.
 
 **Máquina de estados de Receta** (`tests/WhatAreWeEating.Tests/RecetaTransicionesTests.cs`, solo la entidad `Receta`, sin base de datos):
 
@@ -518,6 +521,8 @@ Resultado esperado: todas las pruebas superadas y `Con error: 0`. Las pruebas so
 **Gestión de permisos** (`SolicitudPermisoTests.cs`: reglas de la entidad; `PermisoServiceTests.cs`: servicio): las transiciones válidas y prohibidas de las solicitudes (RF-GP-03, 04, 06, 07), los listados (RF-GP-02), la solicitud `Pendiente` (RF-GP-01) y que al aprobar `TienePermisoAsync` pasa a `true` solo para el solicitante (RF-GP-05). Cada una lleva un comentario `// RF-GP-xx`.
 
 **Integración de recetas con Gestión de permisos** (`RecetasConPermisosIntegracionTests.cs`): usa `PermisoService` y `RecetaService` reales, sin dobles y sin la API. Comprueba las dos caras de la operación `ListarPreparablesAsync`: se rechaza sin solicitar el permiso, con la solicitud pendiente, tras rechazarla y cuando el permiso se aprobó a otro usuario; y se permite (devuelve la receta) después de que un Administrador aprueba la solicitud.
+
+**Pruebas de regresión de la auditoría** (`Hallazgo1…Tests.cs` a `Hallazgo7…Tests.cs`): una por cada hallazgo corregido (H1 a H7); se ejecutan con el mismo comando. Cada una falla sobre el código anterior a su commit. H1 tiene además `Hallazgo1ReservaSimultaneaTests.cs`, que falla si se quita el token de concurrencia de `ReservadoHasta`, y `Hallazgo1IntentoAjenoTerminadoTests.cs`, que cubre el caso en que el otro procesador termina su intento antes de la reserva. La de H7 ejecuta el manejador real de `GET /admin/correos`, sin servidor ni base de datos; por eso el proyecto de pruebas referencia al de la API. El detalle está en [docs/bitacora-asignacion-3.md](docs/bitacora-asignacion-3.md).
 
 ## Defectos
 

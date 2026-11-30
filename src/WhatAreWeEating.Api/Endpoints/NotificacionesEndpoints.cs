@@ -95,7 +95,7 @@ public static class NotificacionesEndpoints
             EstadoCorreo? filtro = null;
             if (!string.IsNullOrWhiteSpace(estado))
             {
-                if (!Enum.TryParse<EstadoCorreo>(estado, ignoreCase: true, out var parseado) || !Enum.IsDefined(parseado))
+                if (!TryParseEstadoCorreo(estado, out var parseado))
                 {
                     return Results.BadRequest(new MensajeResponse("Estado inválido. Use Pendiente, Enviado o Fallido."));
                 }
@@ -117,6 +117,16 @@ public static class NotificacionesEndpoints
         .Produces(StatusCodes.Status403Forbidden);
 
         return app;
+    }
+
+    // Solo los nombres del enum: Enum.TryParse sobre el texto recibido también acepta números y listas con comas
+    private static bool TryParseEstadoCorreo(string valor, out EstadoCorreo estado)
+    {
+        var nombre = Enum.GetNames<EstadoCorreo>()
+            .FirstOrDefault(n => string.Equals(n, valor.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        estado = nombre is null ? default : Enum.Parse<EstadoCorreo>(nombre);
+        return nombre is not null;
     }
 
     private static NotificacionResponse ToResponse(NotificacionDto n)

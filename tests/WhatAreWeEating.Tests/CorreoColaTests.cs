@@ -10,8 +10,8 @@ using WhatAreWeEating.MailWorker;
 namespace WhatAreWeEating.Tests;
 
 /// <summary>
-/// Reintentos limitados y estado Fallido de la cola de correos (RF-NOT-10, 11, 12). Solo cubre el camino de fallo:
-/// el marcado como Enviado usa ExecuteUpdate, que la base en memoria no soporta (se comprueba contra SQL Server).
+/// Reintentos limitados y estado Fallido de la cola de correos (RF-NOT-10, 11, 12). Cubre el camino de fallo;
+/// el envío con dos procesadores a la vez está en Hallazgo1ColaSimultaneaTests.
 /// </summary>
 public class CorreoColaTests
 {

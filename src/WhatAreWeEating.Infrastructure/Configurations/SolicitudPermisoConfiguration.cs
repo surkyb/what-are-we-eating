@@ -20,10 +20,15 @@ public class SolicitudPermisoConfiguration : IEntityTypeConfiguration<SolicitudP
             .HasMaxLength(20);
 
         builder.Property(s => s.FechaCreacion).IsRequired();
-        builder.Property(s => s.MotivoRechazo).HasMaxLength(500);
+        builder.Property(s => s.MotivoRechazo).HasMaxLength(SolicitudPermiso.LongitudMaximaMotivo);
         builder.Property(s => s.RowVersion).IsRowVersion();
 
         builder.HasIndex(s => s.SolicitanteId);
+
+        // La comprobación previa del servicio no basta con dos peticiones a la vez: la unicidad la garantiza la base
+        builder.HasIndex(s => new { s.SolicitanteId, s.Permiso })
+            .IsUnique()
+            .HasFilter("[Estado] = 'Pendiente'");
         builder.HasIndex(s => s.Estado);
 
         builder.HasOne<Usuario>()

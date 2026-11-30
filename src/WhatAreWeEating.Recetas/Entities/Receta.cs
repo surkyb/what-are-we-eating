@@ -23,6 +23,9 @@ public class Receta
     /// <summary>Motivo escrito por el Administrador al pasar a Rechazada.</summary>
     public string? MotivoRechazo { get; set; }
 
+    /// <summary>Largo máximo del motivo de rechazo; la columna se declara con este mismo valor (RD-07).</summary>
+    public const int LongitudMaximaMotivo = 500;
+
     public Guid CategoriaId { get; set; }
     public Categoria Categoria { get; set; } = null!;
 
@@ -53,6 +56,7 @@ public class Receta
 
             case (EstadoReceta.EnRevision, EstadoReceta.Rechazada):
                 if (string.IsNullOrWhiteSpace(motivo)) return ResultadoReceta.MotivoRequerido;
+                if (motivo.Trim().Length > LongitudMaximaMotivo) return ResultadoReceta.MotivoDemasiadoLargo;
                 MotivoRechazo = motivo.Trim();
                 break;
 

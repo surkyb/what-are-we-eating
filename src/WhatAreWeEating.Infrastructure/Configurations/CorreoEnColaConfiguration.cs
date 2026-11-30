@@ -26,7 +26,8 @@ public class CorreoEnColaConfiguration : IEntityTypeConfiguration<CorreoEnCola>
         builder.Property(c => c.Estado)
             .IsRequired()
             .HasConversion<string>()
-            .HasMaxLength(50);
+            .HasMaxLength(50)
+            .IsConcurrencyToken();
 
         builder.Property(c => c.FechaCreacion)
             .IsRequired();
@@ -41,9 +42,14 @@ public class CorreoEnColaConfiguration : IEntityTypeConfiguration<CorreoEnCola>
 
         builder.Property(c => c.Intentos)
             .IsRequired()
-            .HasDefaultValue(0);
+            .HasDefaultValue(0)
+            .IsConcurrencyToken();
 
         builder.Property(c => c.UltimoError)
             .IsRequired(false);
+
+        builder.Property(c => c.ReservadoHasta)
+            .IsRequired(false)
+            .IsConcurrencyToken();
     }
 }

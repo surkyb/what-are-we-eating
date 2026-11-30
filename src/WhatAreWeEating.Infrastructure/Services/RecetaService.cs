@@ -148,7 +148,17 @@ public class RecetaService : IRecetaService
         // RF-NOT-03: la transición válida dispara la notificación; se guarda junto con el cambio de estado
         await NotificarTransicionAsync(receta, destino, actorId, ct);
 
-        await _context.SaveChangesAsync(ct);
+        try
+        {
+            await _context.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Otra transición ganó la carrera: no se guarda ni el estado ni sus notificaciones
+            return new(ResultadoReceta.TransicionNoPermitida,
+                Mensaje: "La receta cambió de estado por otra operación. Consúltela de nuevo.");
+        }
+
         return new(ResultadoReceta.Ok, ADto(receta));
     }
 
@@ -275,7 +285,9 @@ public class RecetaService : IRecetaService
                 Total = g.Count(),
                 // A Archivada solo se llega desde Publicada: esa receta fue aprobada y sigue contando como tal
                 Publicadas = g.Count(r => r.Estado == EstadoReceta.Publicada || r.Estado == EstadoReceta.Archivada),
-                Rechazadas = g.Count(r => r.Estado == EstadoReceta.Rechazada),
+                // El motivo solo se escribe al rechazar y no se borra al retomar: es la huella del rechazo, aunque
+                // la receta haya vuelto a Borrador o se haya publicado después
+                Rechazadas = g.Count(r => r.Estado == EstadoReceta.Rechazada || r.MotivoRechazo != null),
                 EnRevision = g.Count(r => r.Estado == EstadoReceta.EnRevision)
             })
             .ToListAsync(ct);
@@ -351,6 +363,7 @@ public class RecetaService : IRecetaService
         ResultadoReceta.NoEsAutor => "Solo el autor de la receta puede hacerlo.",
         ResultadoReceta.DatosIncompletos => "La receta necesita nombre, instrucciones y al menos un ingrediente.",
         ResultadoReceta.MotivoRequerido => "El rechazo requiere un motivo escrito.",
+        ResultadoReceta.MotivoDemasiadoLargo => $"El motivo del rechazo admite como máximo {Receta.LongitudMaximaMotivo} caracteres.",
         _ => "Operación no permitida."
     };
 

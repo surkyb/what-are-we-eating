@@ -35,6 +35,9 @@ Escritos **antes** de delegar la construcción al agente (Práctica 5). Cada cri
 | N-17 | RF-NOT-07 | **Cuando** el usuario vuelve a poner `correoActivo = true`. **Entonces** las notificaciones nuevas vuelven a encolar correo; las anteriores no se encolan retroactivamente. | Misma consulta SQL. |
 | N-18 | RF-NOT-04, 05, 07 (RD-06) | **Cuando** se invoca cualquier operación de `/notificaciones` sin token o con sesión cerrada. **Entonces** 401. | Código HTTP. |
 | N-19 | RF-NOT-08 | **Cuando** se crea una solicitud con el servidor SMTP apagado o sin variables `Smtp__*`. **Entonces** la API responde 201 normalmente (el API no usa SMTP). | Código HTTP con el perfil `correo` apagado. |
+| N-20 | RF-NOT-03 | **Dado** una receta `EnRevision`. **Cuando** llegan a la vez publicar y rechazar. **Entonces** una responde 200 y la otra **409**, y el autor recibe exactamente 1 notificación, la de la decisión que se guardó. | Enviar las dos peticiones en paralelo y contar las notificaciones nuevas del autor. |
+| N-21 | RF-NOT-01, RD-07 | **Cuando** el mismo usuario envía a la vez dos solicitudes del mismo permiso. **Entonces** una responde 201 y la otra **409**, queda 1 sola pendiente y cada Administrador recibe 1 notificación. | Peticiones en paralelo y `GET /notificaciones`. |
+| N-22 | RF-NOT-02, 03, RD-07 | **Cuando** se rechaza una solicitud o una receta con un motivo de más de 500 caracteres. **Entonces** **400** con mensaje controlado, no cambia el estado y no se notifica. Con 500 o menos se acepta. | Código HTTP y estado posterior. |
 
 ## B. Cola de correos
 
@@ -49,13 +52,16 @@ Escritos **antes** de delegar la construcción al agente (Práctica 5). Cada cri
 | C-07 | RF-NOT-12 | **Dado** correos pendientes y SMTP disponible. **Cuando** el worker corre dos veces seguidas. **Entonces** cada correo se envía exactamente una vez: la segunda ejecución reporta 0 enviados y `FechaEnvio` no cambia. | Salida del worker y la fecha en `GET /admin/correos`; contar en el SMTP de prueba. |
 | C-08 | RF-NOT-13 | **Cuando** se busca la contraseña/usuario SMTP o la clave de OpenWeather en el repositorio y en `git log -p`. **Entonces** no aparecen; el worker las toma de `Smtp__*`. | `git grep` e `git log -p -S` sobre los valores reales. |
 | C-09 | RF-NOT-13 | **Cuando** falta una variable `Smtp__*`. **Entonces** el worker termina con código 2 y el mensaje nombra la variable sin mostrar su valor. | Ejecutar el worker sin la variable. |
+| C-10 | RF-NOT-12 | **Dado** 10 correos `Pendiente`. **Cuando** dos MailWorker se ejecutan **a la vez**. **Entonces** el servidor SMTP recibe exactamente 10 mensajes. | Dos ejecuciones en paralelo contra un SMTP de prueba que cuente entregas. |
+| C-11 | RF-NOT-11, RD-07 | **Cuando** un Administrador llama `GET /admin/correos?estado=` con un valor que no es `Pendiente`, `Enviado` ni `Fallido` (un número como `0` o `1`, un texto como `abc` o una lista como `Pendiente,Enviado`). **Entonces** responde **400** con un mensaje que nombra los valores permitidos. Los tres nombres (sin distinguir mayúsculas) y la consulta sin filtro responden 200. | Códigos HTTP y contenido de cada respuesta. |
+| C-12 | RF-NOT-12 | **Dado** un correo `Pendiente` que un procesador ya leyó. **Cuando**, antes de que guarde su reserva, otro lo reserva y termina su intento (lo envía o falla). **Entonces** el primero no llama al servidor de correo. | Pruebas que ejecutan al segundo procesador completo entre la lectura y la reserva del primero, una por cada resultado, también contra SQL Server. |
 
 ## C. Reportes
 
 | ID | Requisito | Dado / Cuando / Entonces | Cómo se comprueba |
 | :--- | :--- | :--- | :--- |
 | R-01 | RF-REP-01, 03 | **Dado** 7 solicitudes (4 `Aplicada`, 2 `Rechazada`, 1 `Pendiente`). **Cuando** el Administrador llama `GET /reportes/solicitudes-permiso`. **Entonces** recibe filas agrupadas por estado y período (mes) con `cantidad`, y un total; hay menos filas que las 7 solicitudes. | Contar filas de la respuesta y sumar `cantidad` = 7. |
-| R-02 | RF-REP-02, 03 | **Dado** recetas en varios estados y categorías. **Cuando** se llama `GET /reportes/recetas-por-categoria`. **Entonces** hay una fila por categoría con total, publicadas, rechazadas y `tasaAprobacion` (publicadas / (publicadas + rechazadas), `null` si no hubo decisiones). `publicadas` cuenta las recetas en `Publicada` o `Archivada`, y el cálculo usa el estado actual (ver «Cambios posteriores»). | Verificar a mano una categoría; filas < recetas. |
+| R-02 | RF-REP-02, 03 | **Dado** recetas en varios estados y categorías. **Cuando** se llama `GET /reportes/recetas-por-categoria`. **Entonces** hay una fila por categoría con total, publicadas, rechazadas y `tasaAprobacion` (publicadas / (publicadas + rechazadas), `null` si no hubo decisiones). `publicadas` cuenta las recetas en `Publicada` o `Archivada`; `rechazadas`, las que fueron rechazadas alguna vez (ver R-11 y «Cambios posteriores»). | Verificar a mano una categoría; filas < recetas. |
 | R-03 | RF-REP-03 | **Cuando** se inspecciona la implementación. **Entonces** la agrupación se hace en la consulta (`GroupBy` traducido a SQL) o en una función propia, no listando todos los registros para resumirlos en el cliente. | Revisar el servicio de reportes y el SQL generado. |
 | R-04 | RF-REP-04 | **Dado** que A y B (Estándar) tienen solicitudes. **Cuando** A llama `GET /reportes/solicitudes-permiso`. **Entonces** las cantidades cuentan solo las de A; el total no incluye las de B. | Sumar cantidades = solicitudes propias de A. |
 | R-05 | RF-REP-04 | **Cuando** un Estándar llama `GET /reportes/recetas-por-categoria`. **Entonces** solo cuenta las recetas de las que es autor. | Comparar con `GET /recetas/mias`. |
@@ -64,6 +70,7 @@ Escritos **antes** de delegar la construcción al agente (Práctica 5). Cada cri
 | R-08 | RF-REP-05 | **Cuando** el mismo filtro se aplica a `recetas-por-categoria`. **Entonces** dos rangos distintos dan resultados distintos sobre los mismos datos. | Comparar respuestas. |
 | R-09 | RF-REP-05, RD-07 | **Cuando** `desde` es posterior a `hasta`, o una fecha no tiene formato válido. **Entonces** 400 con mensaje controlado. | Código HTTP. |
 | R-10 | RF-REP-04 (RD-06) | **Cuando** se llama a cualquier reporte sin sesión. **Entonces** 401. | Código HTTP. |
+| R-11 | RF-REP-02 | **Dado** una receta rechazada. **Cuando** su autor la retoma y luego se publica. **Entonces** su categoría sigue mostrando ese rechazo: `rechazadas = 1`, `publicadas = 1`, `tasaAprobacion = 0.5`. Ninguna acción del autor borra una decisión del reporte. | Consultar el reporte después de cada transición. |
 
 ## D. No regresión
 
@@ -72,10 +79,13 @@ Escritos **antes** de delegar la construcción al agente (Práctica 5). Cada cri
 | G-01 | RF-NOT-01 a 13, RF-REP-01 a 05 | **Dado** el código de la Práctica 4. **Cuando** se agregan notificaciones y reportes. **Entonces** `dotnet test WhatAreWeEating.slnx` pasa con `Con error: 0` y sin modificar ni borrar ninguna prueba existente (solo se pueden agregar). | Ejecutar la suite. |
 | G-02 | RF-NOT-08, RF-NOT-09 | Los seis frentes del README (registro con activación por cola, sesión, recuperación, permisos, recetas y documentos que sobreviven a `docker compose down`) siguen respondiendo igual. | Seguir la sección «Prueba rápida de los seis frentes». |
 | G-03 | RF-NOT-04, RF-NOT-11, RF-REP-05 | Una migración nueva crea las tablas/columnas nuevas; las migraciones anteriores no se tocan y `docker compose up --build` aplica todo sin pasos manuales. | `git diff` sobre `Migrations/` y levantar el contenedor. |
+| G-04 | RD-11 | Toda fecha que devuelve la API, recién creada o leída de la base, viene en UTC y termina en `Z`. | Comparar la respuesta de crear con la de un `GET` posterior. |
+| G-05 | RD-07 | Ningún caso provocado en N-20 a N-22, C-10 o R-11 produce un 500. | Códigos HTTP. |
 
 ## Cambios posteriores a la entrega del agente
 
-La versión con la que se delegó es la del primer commit de este archivo. Después se cambió lo siguiente:
+La versión con la que se programó es la del primer commit de este archivo. Después se cambió lo siguiente:
 
 - **R-02:** se precisó que las recetas `Archivada` cuentan como `publicadas`. La versión original no lo decía y el código no las contaba.
 - **N-18, R-10 y G-01 a G-03:** se completaron las referencias a RF-NOT / RF-REP. Sus condiciones no cambiaron.
+- **Asignación 3 (auditoría):** se agregaron N-20 (H2), N-21 (H6), N-22 (H4), C-10 (H1), R-11 (H3), G-04 (H5), G-05, al corregir H7, C-11 y, al completar H1 en el cierre, C-12; y se corrigió R-02: decir que el cálculo «usa el estado actual» permitía que un rechazo desapareciera del reporte (H3). Detalle en [bitacora-asignacion-3.md](bitacora-asignacion-3.md).

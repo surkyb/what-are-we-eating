@@ -24,13 +24,15 @@ public class RecetaConfiguration : IEntityTypeConfiguration<Receta>
             .HasMaxLength(500);
 
         builder.Property(r => r.MotivoRechazo)
-            .HasMaxLength(500);
+            .HasMaxLength(Receta.LongitudMaximaMotivo);
 
         builder.Property(r => r.Estado)
             .HasConversion<string>()
             .HasMaxLength(30)
             .HasDefaultValue(EstadoReceta.Borrador)
-            .IsRequired();
+            .IsRequired()
+            // Dos transiciones simultáneas sobre la misma receta: solo guarda la que leyó el estado vigente
+            .IsConcurrencyToken();
 
         builder.Property(r => r.FechaCreacion)
             .IsRequired()

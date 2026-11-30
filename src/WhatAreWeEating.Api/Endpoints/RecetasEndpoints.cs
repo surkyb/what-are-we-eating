@@ -152,7 +152,8 @@ public static class RecetasEndpoints
         return codigo switch
         {
             ResultadoReceta.NoEncontrada => Results.NotFound(cuerpo),
-            ResultadoReceta.DatosInvalidos or ResultadoReceta.MotivoRequerido => Results.BadRequest(cuerpo),
+            ResultadoReceta.DatosInvalidos or ResultadoReceta.MotivoRequerido or ResultadoReceta.MotivoDemasiadoLargo
+                => Results.BadRequest(cuerpo),
             ResultadoReceta.RolNoPermitido or ResultadoReceta.NoEsAutor or ResultadoReceta.PermisoRequerido
                 => Results.Json(cuerpo, statusCode: StatusCodes.Status403Forbidden),
             _ => Results.Json(cuerpo, statusCode: StatusCodes.Status409Conflict)

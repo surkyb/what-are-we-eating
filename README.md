@@ -174,6 +174,7 @@ Para provocarlo, con una sesión iniciada, envía `PUT /despensa/ingredientes/{i
 | :--- | :--- | :--- | :--- |
 | Guardados simultáneos en la despensa que crean el mismo registro | Uno se guarda y los que chocan reciben **409**; basta con repetirlos | 500 | Con un usuario sin ese ingrediente en su despensa, envía a la vez varios `PUT /despensa/ingredientes/{id}` (bloque de abajo). |
 | `POST /recetas` con un elemento vacío en la lista de ingredientes | **400** | 500 | Envía `"ingredientes": [null]`. |
+| Correo con alguno de estos caracteres: `< > ( ) [ ] , ; : " \` | **400** | Se aceptaba el registro | `POST /auth/registro` con `"correo": "x<otro@example.com>"`. La misma validación se aplica al reenviar la activación, al pedir la recuperación de contraseña y al correo del administrador inicial. |
 
 Para los guardados simultáneos, en PowerShell. Antes asigna a `$TOKEN` el token de una sesión de rol `Estandar` (la despensa no admite al Administrador) y a `$ID` el id de un ingrediente que no esté en esa despensa:
 

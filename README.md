@@ -173,6 +173,7 @@ Para provocarlo, con una sesión iniciada, envía `PUT /despensa/ingredientes/{i
 | Caso | Respuesta | Antes | Cómo provocarlo |
 | :--- | :--- | :--- | :--- |
 | Guardados simultáneos en la despensa que crean el mismo registro | Uno se guarda y los que chocan reciben **409**; basta con repetirlos | 500 | Con un usuario sin ese ingrediente en su despensa, envía a la vez varios `PUT /despensa/ingredientes/{id}` (bloque de abajo). |
+| `POST /recetas` con un elemento vacío en la lista de ingredientes | **400** | 500 | Envía `"ingredientes": [null]`. |
 
 Para los guardados simultáneos, en PowerShell. Antes asigna a `$TOKEN` el token de una sesión de rol `Estandar` (la despensa no admite al Administrador) y a `$ID` el id de un ingrediente que no esté en esa despensa:
 

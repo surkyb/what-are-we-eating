@@ -91,6 +91,11 @@ public class RecetaService : IRecetaService
 
         foreach (var linea in nueva.Ingredientes ?? [])
         {
+            if (linea is null)
+            {
+                return Invalido<RecetaDto>("La lista de ingredientes no admite elementos vacíos.");
+            }
+
             if (!ReglasCantidad.SePuedeGuardar(linea.Cantidad))
             {
                 return Invalido<RecetaDto>(ReglasCantidad.MensajeFueraDeRango);

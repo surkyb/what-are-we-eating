@@ -44,7 +44,8 @@ public static class RecetasEndpoints
             if (!user.TryGetUsuarioId(out var autorId)) return Results.Unauthorized();
 
             var nueva = new RecetaNueva(request.Nombre, request.Descripcion, request.Instrucciones, request.CategoriaId,
-                request.Ingredientes?.Select(i => new IngredienteNuevo(i.IngredienteId, i.Cantidad, i.Unidad)).ToList());
+                // Un elemento nulo del JSON llega como nulo al servicio, que lo rechaza
+                request.Ingredientes?.Select(i => i is null ? null : new IngredienteNuevo(i.IngredienteId, i.Cantidad, i.Unidad)).ToList());
             var r = await recetas.CrearAsync(autorId, nueva, ct);
             return r.Exito ? Results.Created($"/recetas/{r.Valor!.Id}", ToResponse(r.Valor)) : ToError(r.Codigo, r.Mensaje);
         }).RequiereOperacion(PoliciesCatalogo.Operaciones.CrearReceta).WithName("CrearReceta");

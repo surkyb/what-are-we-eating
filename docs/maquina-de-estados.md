@@ -56,3 +56,16 @@ También queda prohibida cualquier combinación que no esté en la tabla de perm
 ## Relación con Gestión de permisos
 
 La máquina de estados de Receta no usa permisos. La operación `GET /recetas/preparables` es aparte y exige el permiso `recetas.consultar-preparables` concedido por Gestión de permisos; `RecetaService.ListarPreparablesAsync` lo consulta con `IPermisoService.TienePermisoAsync`. Cambiar los estados de las solicitudes de permiso no obliga a cambiar los de la receta.
+
+## Editar y borrar no son transiciones
+
+Editar el contenido de una receta o borrarla no cambia su estado, así que no figuran en la tabla de transiciones. Sus reglas dependen del estado y viven en la entidad (`Receta.PuedeEditar`, `Receta.PuedeBorrar`), no en los endpoints:
+
+| Operación | Autor | Estado requerido | Resultado si no se cumple | HTTP |
+| :--- | :--- | :--- | :--- | :--- |
+| `PUT /recetas/{id}` | Sí | `Borrador` | `NoEsAutor` / `TransicionNoPermitida` | 403 / 409 |
+| `DELETE /recetas/{id}` | Sí | `Borrador` y sin motivo de rechazo | `NoEsAutor` / `TransicionNoPermitida` / `ConDecisionRegistrada` | 403 / 409 / 409 |
+
+- Una receta `Rechazada` no se edita directamente: se retoma (vuelve a `Borrador`) y entonces se edita. Editarla conserva su motivo de rechazo.
+- Una receta con motivo de rechazo no se borra, aunque haya vuelto a `Borrador`: el reporte de aprobación por categoría cuenta como rechazo toda receta con motivo (RF-REP-02), y borrarla borraría esa decisión.
+- Si otra ejecución cambia la receta entre la lectura y el guardado, gana una sola. `Estado` es token de concurrencia; `MotivoRechazo` también, porque tras enviar, rechazar y retomar el estado vuelve a `Borrador` y solo el motivo delata el cambio. Al editar se fuerza la comprobación del estado aunque solo cambien los ingredientes.

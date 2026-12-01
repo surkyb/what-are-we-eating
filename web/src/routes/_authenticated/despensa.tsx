@@ -3,7 +3,12 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Package } from "lucide-react";
 import { despensaQuery, profileQuery } from "@/lib/queries";
-import { upsertDespensaItem, type ElementoDespensaDto } from "@/functions/recetas.functions";
+import {
+  removeDespensaItem,
+  upsertDespensaItem,
+  type ElementoDespensaDto,
+} from "@/functions/recetas.functions";
+import { ConfirmAction } from "@/components/ConfirmAction";
 import { EDITORIAL_PHOTOS } from "@/lib/editorial-media";
 import { EmptyPanel, ErrorPanel, LoadingList, PageHeader } from "@/components/QueryStates";
 import { Button } from "@/components/ui/button";
@@ -94,6 +99,28 @@ function DespensaPage() {
     }
   }
 
+  async function quitar(el: ElementoDespensaDto) {
+    setAviso("");
+    setFormError("");
+    setEnviando(true);
+    try {
+      await removeDespensaItem({ data: { ingredienteId: el.ingredienteId } });
+      await queryClient.invalidateQueries({ queryKey: ["despensa"] });
+      await queryClient.invalidateQueries({ queryKey: ["recetas", "preparables"] });
+      setAviso(`${el.nombre} se quitó de tu despensa.`);
+      if (ingredienteId === el.ingredienteId) {
+        setIngredienteId("");
+        setCantidad("");
+        setUnidad("");
+      }
+    } catch (err) {
+      setFormError(leerError(err));
+      void refetch();
+    } finally {
+      setEnviando(false);
+    }
+  }
+
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     void guardar(
@@ -134,8 +161,8 @@ function DespensaPage() {
           <div className="absolute inset-x-0 bottom-0 p-5 text-charcoal-foreground">
             <p className="text-xs font-semibold tracking-[0.14em] text-lime uppercase">Nota</p>
             <p className="mt-1 text-xs leading-relaxed text-charcoal-foreground/85">
-              Para retirar un ingrediente que se terminó, establece su cantidad en 0 para marcarlo
-              como agotado.
+              Si se terminó un ingrediente, márcalo como agotado (cantidad 0) para volver a
+              reponerlo después; si ya no lo vas a usar, quítalo de la despensa.
             </p>
           </div>
         </div>
@@ -279,6 +306,15 @@ function DespensaPage() {
                     Marcar agotado
                   </Button>
                 )}
+                <ConfirmAction
+                  label="Quitar"
+                  size="sm"
+                  variant="destructive"
+                  disabled={enviando}
+                  warning={`¿Quitar ${el.nombre} de tu despensa?`}
+                  confirmLabel="Sí, quitar"
+                  onConfirm={() => quitar(el)}
+                />
               </div>
             </li>
           ))}

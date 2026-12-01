@@ -130,6 +130,28 @@ export async function createReceta({
   return pedir<RecetaDto>("/recetas", { metodo: "POST", cuerpo: data });
 }
 
+/** Reemplaza el contenido de un borrador propio (nombre, descripción, instrucciones, categoría e ingredientes). */
+export async function updateReceta({
+  data,
+}: {
+  data: {
+    recetaId: string;
+    nombre: string;
+    descripcion?: string | null;
+    instrucciones: string;
+    categoriaId: string;
+    ingredientes: { ingredienteId: string; cantidad: number; unidad: string }[];
+  };
+}): Promise<RecetaDto> {
+  const { recetaId, ...cuerpo } = data;
+  return pedir<RecetaDto>(`/recetas/${encodeURIComponent(recetaId)}`, { metodo: "PUT", cuerpo });
+}
+
+/** Borra un borrador propio que nunca fue rechazado; la API responde 204. */
+export async function deleteReceta({ data }: { data: { recetaId: string } }): Promise<void> {
+  await pedir<void>(`/recetas/${encodeURIComponent(data.recetaId)}`, { metodo: "DELETE" });
+}
+
 export async function transitionReceta({
   data,
 }: {
@@ -168,6 +190,17 @@ export async function upsertDespensaItem({
       cuerpo: { cantidad: data.cantidad, unidad: data.unidad },
     },
   );
+}
+
+/** Quita el ingrediente de la despensa del usuario; la API responde 204. */
+export async function removeDespensaItem({
+  data,
+}: {
+  data: { ingredienteId: string };
+}): Promise<void> {
+  await pedir<void>(`/despensa/ingredientes/${encodeURIComponent(data.ingredienteId)}`, {
+    metodo: "DELETE",
+  });
 }
 
 export async function listPreparables() {

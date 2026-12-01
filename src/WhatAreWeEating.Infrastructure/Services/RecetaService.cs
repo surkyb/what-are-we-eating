@@ -321,7 +321,7 @@ public class RecetaService : IRecetaService
         {
             case EstadoReceta.EnRevision:
                 await _notificaciones.NotificarAAdministradoresAsync(
-                    TiposNotificacion.RecetaEnRevision,
+                    TiposNotificacionReceta.EnRevision,
                     "Receta pendiente de revisión",
                     $"La receta '{receta.Nombre}' fue enviada a revisión.",
                     excluirUsuarioId: actorId, cancellationToken: ct);
@@ -329,13 +329,13 @@ public class RecetaService : IRecetaService
 
             case EstadoReceta.Publicada:
                 await _notificaciones.NotificarAsync(
-                    receta.AutorId, TiposNotificacion.RecetaPublicada,
+                    receta.AutorId, TiposNotificacionReceta.Publicada,
                     "Receta publicada", $"Tu receta '{receta.Nombre}' fue publicada.", ct);
                 break;
 
             case EstadoReceta.Rechazada:
                 await _notificaciones.NotificarAsync(
-                    receta.AutorId, TiposNotificacion.RecetaRechazada,
+                    receta.AutorId, TiposNotificacionReceta.Rechazada,
                     "Receta rechazada", $"Tu receta '{receta.Nombre}' fue rechazada. Motivo: {receta.MotivoRechazo}", ct);
                 break;
         }

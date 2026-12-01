@@ -66,52 +66,28 @@ public class RecetaService : IRecetaService
 
     public async Task<Resultado<RecetaDto>> CrearAsync(Guid autorId, RecetaNueva nueva, CancellationToken ct = default)
     {
-        var nombre = nueva.Nombre?.Trim();
-        var instrucciones = nueva.Instrucciones?.Trim();
-        if (string.IsNullOrEmpty(nombre) || nombre.Length > 200 || string.IsNullOrEmpty(instrucciones))
+        var (contenido, error) = await ValidarContenidoAsync(nueva, ct);
+        if (contenido is null)
         {
-            return Invalido<RecetaDto>("El nombre (máximo 200 caracteres) y las instrucciones son obligatorios.");
-        }
-
-        if (!await _context.Categorias.AnyAsync(c => c.Id == nueva.CategoriaId, ct))
-        {
-            return Invalido<RecetaDto>("La categoría indicada no existe.");
+            return Invalido<RecetaDto>(error!);
         }
 
         var receta = new Receta
         {
             Id = Guid.NewGuid(),
-            Nombre = nombre,
-            Descripcion = string.IsNullOrWhiteSpace(nueva.Descripcion) ? null : nueva.Descripcion.Trim(),
-            Instrucciones = instrucciones,
+            Nombre = contenido.Nombre,
+            Descripcion = contenido.Descripcion,
+            Instrucciones = contenido.Instrucciones,
             AutorId = autorId,
             CategoriaId = nueva.CategoriaId,
             Estado = EstadoReceta.Borrador
         };
 
-        foreach (var linea in nueva.Ingredientes ?? [])
+        foreach (var linea in contenido.Lineas)
         {
-            if (linea is null)
-            {
-                return Invalido<RecetaDto>("La lista de ingredientes no admite elementos vacíos.");
-            }
-
-            if (!ReglasCantidad.SePuedeGuardar(linea.Cantidad))
-            {
-                return Invalido<RecetaDto>(ReglasCantidad.MensajeFueraDeRango);
-            }
-
-            var ingrediente = await _context.Ingredientes.FirstOrDefaultAsync(i => i.Id == linea.IngredienteId, ct);
-            var unidad = string.IsNullOrWhiteSpace(linea.Unidad) ? ingrediente?.UnidadBase : linea.Unidad.Trim();
-            if (ingrediente is null || linea.Cantidad <= 0 || string.IsNullOrEmpty(unidad) || unidad.Length > 50
-                || receta.RecetaIngredientes.Any(r => r.IngredienteId == ingrediente.Id))
-            {
-                return Invalido<RecetaDto>("Cada ingrediente debe existir una sola vez, con cantidad mayor que cero y unidad.");
-            }
-
             receta.RecetaIngredientes.Add(new RecetaIngrediente
             {
-                RecetaId = receta.Id, IngredienteId = ingrediente.Id, Cantidad = linea.Cantidad, Unidad = unidad
+                RecetaId = receta.Id, IngredienteId = linea.IngredienteId, Cantidad = linea.Cantidad, Unidad = linea.Unidad
             });
         }
 
@@ -119,6 +95,159 @@ public class RecetaService : IRecetaService
         await _context.SaveChangesAsync(ct);
         return await CargarDtoAsync(receta.Id, ct);
     }
+
+    private sealed record LineaValidada(Guid IngredienteId, decimal Cantidad, string Unidad);
+
+    private sealed record ContenidoValidado(string Nombre, string? Descripcion, string Instrucciones, List<LineaValidada> Lineas);
+
+    /// <summary>Las mismas reglas de contenido para crear y para editar una receta.</summary>
+    private async Task<(ContenidoValidado? Contenido, string? Error)> ValidarContenidoAsync(RecetaNueva nueva, CancellationToken ct)
+    {
+        var nombre = nueva.Nombre?.Trim();
+        var instrucciones = nueva.Instrucciones?.Trim();
+        if (string.IsNullOrEmpty(nombre) || nombre.Length > 200 || string.IsNullOrEmpty(instrucciones))
+        {
+            return (null, "El nombre (máximo 200 caracteres) y las instrucciones son obligatorios.");
+        }
+
+        if (!await _context.Categorias.AnyAsync(c => c.Id == nueva.CategoriaId, ct))
+        {
+            return (null, "La categoría indicada no existe.");
+        }
+
+        var lineas = new List<LineaValidada>();
+        foreach (var linea in nueva.Ingredientes ?? [])
+        {
+            if (linea is null)
+            {
+                return (null, "La lista de ingredientes no admite elementos vacíos.");
+            }
+
+            if (!ReglasCantidad.SePuedeGuardar(linea.Cantidad))
+            {
+                return (null, ReglasCantidad.MensajeFueraDeRango);
+            }
+
+            var ingrediente = await _context.Ingredientes.AsNoTracking().FirstOrDefaultAsync(i => i.Id == linea.IngredienteId, ct);
+            var unidad = string.IsNullOrWhiteSpace(linea.Unidad) ? ingrediente?.UnidadBase : linea.Unidad.Trim();
+            if (ingrediente is null || linea.Cantidad <= 0 || string.IsNullOrEmpty(unidad) || unidad.Length > 50
+                || lineas.Any(l => l.IngredienteId == ingrediente.Id))
+            {
+                return (null, "Cada ingrediente debe existir una sola vez, con cantidad mayor que cero y unidad.");
+            }
+
+            lineas.Add(new LineaValidada(ingrediente.Id, linea.Cantidad, unidad));
+        }
+
+        var descripcion = string.IsNullOrWhiteSpace(nueva.Descripcion) ? null : nueva.Descripcion.Trim();
+        return (new ContenidoValidado(nombre, descripcion, instrucciones, lineas), null);
+    }
+
+    // ---- Editar y borrar un Borrador propio ----
+
+    public async Task<Resultado<RecetaDto>> EditarAsync(Guid actorId, Guid recetaId, RecetaNueva cambios, CancellationToken ct = default)
+    {
+        var receta = await _context.Recetas
+            .Include(r => r.RecetaIngredientes).ThenInclude(ri => ri.Ingrediente)
+            .FirstOrDefaultAsync(r => r.Id == recetaId, ct);
+        if (receta is null)
+        {
+            return new(ResultadoReceta.NoEncontrada, Mensaje: "La receta no existe.");
+        }
+
+        var permiso = receta.PuedeEditar(actorId);
+        if (permiso != ResultadoReceta.Ok)
+        {
+            return new(permiso, Mensaje: MensajeDe(permiso, "editar"));
+        }
+
+        var (contenido, error) = await ValidarContenidoAsync(cambios, ct);
+        if (contenido is null)
+        {
+            return Invalido<RecetaDto>(error!);
+        }
+
+        receta.Nombre = contenido.Nombre;
+        receta.Descripcion = contenido.Descripcion;
+        receta.Instrucciones = contenido.Instrucciones;
+        receta.CategoriaId = cambios.CategoriaId;
+
+        // Las líneas existentes se actualizan en su sitio: quitar y volver a agregar la misma clave en un solo guardado falla
+        foreach (var vieja in receta.RecetaIngredientes.Where(ri => contenido.Lineas.All(l => l.IngredienteId != ri.IngredienteId)).ToList())
+        {
+            receta.RecetaIngredientes.Remove(vieja);
+            _context.Remove(vieja);
+        }
+
+        foreach (var linea in contenido.Lineas)
+        {
+            var existente = receta.RecetaIngredientes.FirstOrDefault(ri => ri.IngredienteId == linea.IngredienteId);
+            if (existente is null)
+            {
+                receta.RecetaIngredientes.Add(new RecetaIngrediente
+                {
+                    RecetaId = receta.Id, IngredienteId = linea.IngredienteId, Cantidad = linea.Cantidad, Unidad = linea.Unidad
+                });
+            }
+            else
+            {
+                existente.Cantidad = linea.Cantidad;
+                existente.Unidad = linea.Unidad;
+            }
+        }
+
+        // Si solo cambiaron las líneas, la fila de la receta no se actualizaría y no se comprobaría el estado leído:
+        // se fuerza el UPDATE para que una transición simultánea (por ejemplo, enviarla a revisión) gane o pierda limpiamente
+        _context.Entry(receta).Property(r => r.Estado).IsModified = true;
+
+        try
+        {
+            await _context.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return await PerdioLaCarreraAsync(recetaId, "editar", ct);
+        }
+
+        return await CargarDtoAsync(receta.Id, ct);
+    }
+
+    public async Task<Resultado<RecetaDto>> BorrarAsync(Guid actorId, Guid recetaId, CancellationToken ct = default)
+    {
+        var receta = await _context.Recetas
+            .Include(r => r.RecetaIngredientes).ThenInclude(ri => ri.Ingrediente)
+            .FirstOrDefaultAsync(r => r.Id == recetaId, ct);
+        if (receta is null)
+        {
+            return new(ResultadoReceta.NoEncontrada, Mensaje: "La receta no existe.");
+        }
+
+        var permiso = receta.PuedeBorrar(actorId);
+        if (permiso != ResultadoReceta.Ok)
+        {
+            return new(permiso, Mensaje: MensajeDe(permiso, "borrar"));
+        }
+
+        var dto = ADto(receta);
+        _context.Recetas.Remove(receta);
+
+        try
+        {
+            await _context.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // La fila ya no está con el estado y el motivo que leímos: la borró otra petición o cambió de estado
+            return await PerdioLaCarreraAsync(recetaId, "borrar", ct);
+        }
+
+        return new(ResultadoReceta.Ok, dto);
+    }
+
+    private async Task<Resultado<RecetaDto>> PerdioLaCarreraAsync(Guid recetaId, string accion, CancellationToken ct)
+        => await _context.Recetas.AsNoTracking().AnyAsync(r => r.Id == recetaId, ct)
+            ? new(ResultadoReceta.GuardadoSimultaneo, Mensaje: $"La receta cambió por otra operación y ya no se puede {accion}. Consúltela de nuevo.")
+            : new(ResultadoReceta.NoEncontrada, Mensaje: "La receta no existe.");
 
     // ---- 2 a 5. Transiciones ----
 
@@ -228,6 +357,12 @@ public class RecetaService : IRecetaService
         {
             await _context.SaveChangesAsync(ct);
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Otra petición quitó este ingrediente entre nuestra lectura y el guardado: la fila que íbamos a actualizar ya no está
+            return new(ResultadoReceta.GuardadoSimultaneo,
+                Mensaje: "Otra operación modificó la despensa al mismo tiempo. Intente de nuevo.");
+        }
         catch (DbUpdateException)
         {
             // El índice único de la despensa y la clave de sus ingredientes rechazan la segunda de dos altas
@@ -255,6 +390,33 @@ public class RecetaService : IRecetaService
             .OrderBy(di => di.Ingrediente.Nombre)
             .Select(di => new DespensaItemDto(di.IngredienteId, di.Ingrediente.Nombre, di.CantidadDisponible, di.Unidad))
             .ToListAsync(ct);
+
+    public async Task<Resultado<DespensaItemDto>> QuitarDeDespensaAsync(Guid usuarioId, Guid ingredienteId, CancellationToken ct = default)
+    {
+        // El usuario sale siempre de la sesión: solo se busca en SU despensa, así que el id de otro no encuentra nada (RD-06)
+        var item = await _context.DespensaIngredientes
+            .Include(di => di.Ingrediente)
+            .FirstOrDefaultAsync(di => di.Despensa.UsuarioId == usuarioId && di.IngredienteId == ingredienteId, ct);
+        if (item is null)
+        {
+            return new(ResultadoReceta.NoEncontrada, Mensaje: "Ese ingrediente no está en su despensa.");
+        }
+
+        var dto = new DespensaItemDto(item.IngredienteId, item.Ingrediente.Nombre, item.CantidadDisponible, item.Unidad);
+        _context.DespensaIngredientes.Remove(item);
+
+        try
+        {
+            await _context.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Otra petición ya quitó la misma fila: el efecto ocurrió una sola vez y para esta ya no existe
+            return new(ResultadoReceta.NoEncontrada, Mensaje: "Ese ingrediente no está en su despensa.");
+        }
+
+        return new(ResultadoReceta.Ok, dto);
+    }
 
     // ---- 8. Preparables (requiere permiso concedido) ----
 
@@ -402,6 +564,15 @@ public class RecetaService : IRecetaService
         ResultadoReceta.DatosIncompletos => "La receta necesita nombre, instrucciones y al menos un ingrediente.",
         ResultadoReceta.MotivoRequerido => "El rechazo requiere un motivo escrito.",
         ResultadoReceta.MotivoDemasiadoLargo => $"El motivo del rechazo admite como máximo {Receta.LongitudMaximaMotivo} caracteres.",
+        _ => "Operación no permitida."
+    };
+
+    private static string MensajeDe(ResultadoReceta resultado, string accion) => resultado switch
+    {
+        ResultadoReceta.NoEsAutor => $"Solo el autor de la receta puede {accion}la.",
+        ResultadoReceta.TransicionNoPermitida => $"Solo se puede {accion} una receta en Borrador. Si fue rechazada, retómela primero.",
+        ResultadoReceta.ConDecisionRegistrada =>
+            "La receta ya fue rechazada una vez y esa decisión cuenta en los reportes: no se puede borrar. Puede editarla y volver a enviarla a revisión.",
         _ => "Operación no permitida."
     };
 

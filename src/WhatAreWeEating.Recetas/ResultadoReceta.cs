@@ -13,5 +13,8 @@ public enum ResultadoReceta
     DatosInvalidos,
     PermisoRequerido,
     MotivoDemasiadoLargo,
-    GuardadoSimultaneo
+    GuardadoSimultaneo,
+
+    /// <summary>La receta ya pasó por una decisión del Administrador (tiene motivo de rechazo): no se borra.</summary>
+    ConDecisionRegistrada
 }

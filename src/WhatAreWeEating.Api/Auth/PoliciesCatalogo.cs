@@ -50,6 +50,9 @@ public static class PoliciesCatalogo
         public const string ListarMisRecetas = "recetas.listar-propias";
         public const string GuardarEnDespensa = "despensa.guardar";
         public const string ListarDespensa = "despensa.listar";
+        public const string QuitarDeDespensa = "despensa.quitar";
+        public const string EditarReceta = "recetas.editar";
+        public const string BorrarReceta = "recetas.borrar";
         public const string ListarRecetasPreparables = "recetas.listar-preparables";
         public const string SugerirRecetasPorClima = "recetas.sugerir-por-clima";
 
@@ -119,6 +122,9 @@ public static class PoliciesCatalogo
         [Operaciones.ListarMisRecetas] = SoloEstandar,
         [Operaciones.GuardarEnDespensa] = SoloEstandar,
         [Operaciones.ListarDespensa] = SoloEstandar,
+        [Operaciones.QuitarDeDespensa] = SoloEstandar,
+        [Operaciones.EditarReceta] = SoloEstandar,
+        [Operaciones.BorrarReceta] = SoloEstandar,
         [Operaciones.ListarRecetasPreparables] = SoloEstandar,
         [Operaciones.SugerirRecetasPorClima] = Ambos,
 

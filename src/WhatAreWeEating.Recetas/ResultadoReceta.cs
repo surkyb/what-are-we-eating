@@ -12,5 +12,6 @@ public enum ResultadoReceta
     MotivoRequerido,
     DatosInvalidos,
     PermisoRequerido,
-    MotivoDemasiadoLargo
+    MotivoDemasiadoLargo,
+    GuardadoSimultaneo
 }

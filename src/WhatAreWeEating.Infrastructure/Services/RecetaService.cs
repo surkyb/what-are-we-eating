@@ -94,6 +94,16 @@ public class RecetaService : IRecetaService
 
         foreach (var linea in nueva.Ingredientes ?? [])
         {
+            if (linea is null)
+            {
+                return Invalido<RecetaDto>("La lista de ingredientes no admite elementos vacíos.");
+            }
+
+            if (!ReglasCantidad.SePuedeGuardar(linea.Cantidad))
+            {
+                return Invalido<RecetaDto>(ReglasCantidad.MensajeFueraDeRango);
+            }
+
             var ingrediente = await _context.Ingredientes.FirstOrDefaultAsync(i => i.Id == linea.IngredienteId, ct);
             var unidad = string.IsNullOrWhiteSpace(linea.Unidad) ? ingrediente?.UnidadBase : linea.Unidad.Trim();
             if (ingrediente is null || linea.Cantidad <= 0 || string.IsNullOrEmpty(unidad) || unidad.Length > 50
@@ -188,7 +198,13 @@ public class RecetaService : IRecetaService
             return Invalido<DespensaItemDto>("El ingrediente debe existir, la cantidad no puede ser negativa y la unidad es obligatoria.");
         }
 
+        if (!ReglasCantidad.SePuedeGuardar(cantidad))
+        {
+            return Invalido<DespensaItemDto>(ReglasCantidad.MensajeFueraDeRango);
+        }
+
         var despensa = await _context.Despensas.FirstOrDefaultAsync(d => d.UsuarioId == usuarioId, ct);
+        var despensaNueva = despensa is null;
         if (despensa is null)
         {
             despensa = new Despensa { Id = Guid.NewGuid(), UsuarioId = usuarioId };
@@ -197,6 +213,7 @@ public class RecetaService : IRecetaService
 
         var item = await _context.DespensaIngredientes
             .FirstOrDefaultAsync(di => di.DespensaId == despensa.Id && di.IngredienteId == ingredienteId, ct);
+        var itemNuevo = item is null;
         if (item is null)
         {
             _context.DespensaIngredientes.Add(new DespensaIngrediente
@@ -210,7 +227,28 @@ public class RecetaService : IRecetaService
             item.Unidad = unidadFinal;
         }
 
-        await _context.SaveChangesAsync(ct);
+        try
+        {
+            await _context.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // El índice único de la despensa y la clave de sus ingredientes rechazan la segunda de dos altas
+            // simultáneas. Solo es ese caso si la fila que íbamos a crear ya existe; cualquier otro fallo se propaga
+            var ganoOtra =
+                (despensaNueva && await _context.Despensas.AsNoTracking()
+                    .AnyAsync(d => d.UsuarioId == usuarioId, ct))
+                || (itemNuevo && await _context.DespensaIngredientes.AsNoTracking()
+                    .AnyAsync(di => di.DespensaId == despensa.Id && di.IngredienteId == ingredienteId, ct));
+            if (!ganoOtra)
+            {
+                throw;
+            }
+
+            return new(ResultadoReceta.GuardadoSimultaneo,
+                Mensaje: "Otra operación modificó la despensa al mismo tiempo. Intente de nuevo.");
+        }
+
         return new(ResultadoReceta.Ok, new DespensaItemDto(ingredienteId, ingrediente.Nombre, cantidad, unidadFinal));
     }
 

@@ -22,6 +22,7 @@ Este archivo lo lee el agente antes de tocar el repositorio. Si algo de aquí co
 | `src/WhatAreWeEating.Api` | Endpoints, autenticación, Swagger. La autorización por rol vive solo en `Auth/PoliciesCatalogo.cs`. |
 | `src/WhatAreWeEating.MailWorker` | Consola independiente que envía por SMTP los correos de la cola y termina. |
 | `tests/WhatAreWeEating.Tests` | Suite xUnit. |
+| `web/` | Front web (TanStack Start, React). Habla solo con la API por HTTP; sus reglas están en `web/AGENTS.md`. Se comprueba desde `web/` con `npm test`, `npm run lint` y `npx tsc --noEmit -p .`. |
 
 ## Cómo correrlo
 

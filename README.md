@@ -2,12 +2,13 @@
 
 Sistema de gestión y planificación de recetas — Programación III · ITLA · 2026-C-3.
 
-Permite gestionar y organizar un catálogo de recetas, registrar los ingredientes disponibles en la despensa de cada usuario y determinar qué recetas se pueden preparar con lo que hay disponible. Construido con .NET 10, Entity Framework Core y SQL Server, dividido en un **Core** transversal (control de acceso, permisos, documentos, notificaciones, reportes, auditoría), un **módulo de negocio** de recetas independiente y una **API Web** host.
+Permite gestionar y organizar un catálogo de recetas, registrar los ingredientes disponibles en la despensa de cada usuario y determinar qué recetas se pueden preparar con lo que hay disponible. Construido con .NET 10, Entity Framework Core y SQL Server, dividido en un **Core** transversal (control de acceso, permisos, documentos, notificaciones, reportes, auditoría), un **módulo de negocio** de recetas independiente, una **API Web** host y un **front web** (carpeta `web/`).
 
 ## Estructura del repositorio
 
 ```
 WhatAreWeEating.slnx
+web/                                # Front web (TanStack Start, React); usa solo la API. Ver web/README.md
 docs/                               # Bitácoras, máquina de estados y verificación de requisitos
 src/
 ├── WhatAreWeEating.Api             # Host Web API, autenticación JWT, endpoints, Swagger
@@ -23,7 +24,7 @@ Reglas de dependencia: Core no referencia a nadie; Recetas referencia Core; Infr
 
 ## Contenedor
 
-Todo el proyecto (API, SQL Server y los archivos de los documentos) corre en contenedores. Lo único que hay que tener instalado es **Docker** (Docker Desktop o Docker Engine con el plugin Compose).
+Todo el proyecto (front web, API, SQL Server y los archivos de los documentos) corre en contenedores. Lo único que hay que tener instalado es **Docker** (Docker Desktop o Docker Engine con el plugin Compose).
 
 1. **Clonar y preparar la configuración** (único paso previo; `.env` no se versiona):
    ```bash
@@ -33,12 +34,16 @@ Todo el proyecto (API, SQL Server y los archivos de los documentos) corre en con
    ```
    En PowerShell: `Copy-Item .env.example .env`. El archivo `.env.example` ya trae valores de ejemplo para todas las variables y el proyecto levanta con ellos; para probar el clima real, escribe tu clave en `OPENWEATHER_API_KEY` (ver [API externa](#api-externa)).
 
-2. **Levantar el proyecto** (construye la imagen, crea la base, aplica las migraciones y siembra el Administrador, sin ningún paso manual):
+2. **Levantar el proyecto** (construye las imágenes, crea la base, aplica las migraciones y siembra el Administrador, sin ningún paso manual):
    ```bash
    docker compose up --build
    ```
 
-3. **Dirección donde responde:** **http://localhost:5228** (el puerto sale de `APP_PORT` en `.env`). Comprobación: `http://localhost:5228/` devuelve `status = Healthy`. Swagger está en **http://localhost:5228/swagger**.
+3. **Direcciones donde responde:**
+   - **La aplicación:** **http://localhost:3000** (el puerto sale de `WEB_PORT` en `.env`; si falta, es 3000).
+   - **La API:** **http://localhost:5228** (`APP_PORT`). Comprobación: `http://localhost:5228/` devuelve `status = Healthy`. Swagger está en **http://localhost:5228/swagger**.
+
+   La primera vez, la base tarda en estar lista: si la aplicación muestra «No se pudo conectar con la API», espera unos segundos y reintenta.
 
 4. **Detener el proyecto:**
    ```bash
@@ -46,9 +51,25 @@ Todo el proyecto (API, SQL Server y los archivos de los documentos) corre en con
    ```
    Sin `-v`, conserva los datos (ver más abajo). **`docker compose down -v` borra los volúmenes y con ellos todos los datos y documentos.**
 
-Solo la API publica un puerto; SQL Server no es accesible desde fuera de la composición y la API lo encuentra por su nombre de servicio (`db`), no por `localhost`.
+Solo el front y la API publican un puerto; SQL Server no es accesible desde fuera de la composición y la API lo encuentra por su nombre de servicio (`db`), no por `localhost`. El front reenvía `/api/...` a la API por la red interna (`http://api:8080`), así que la API no necesita CORS.
 
 **Usuario administrador de ejemplo** (sembrado desde `.env`): `admin@whatareweeating.test` con la contraseña de `SEED_ADMIN_PASSWORD` (`Admin12345` en el ejemplo).
+
+### Primer recorrido en la aplicación
+
+Una instalación nueva empieza sin categorías, ingredientes ni recetas.
+
+1. En **http://localhost:3000** entra con el Administrador de ejemplo y, abre **Catálogos** (está en el menú **Más**, o en el botón ☰ si la ventana es angosta) y crea al menos una categoría y un ingrediente.
+2. Cierra la sesión y crea una cuenta en **Crear una cuenta** (nace con rol Estándar).
+3. Para activarla sin un servidor de correo, lee el correo de la cola (cambia la dirección por la que registraste):
+   ```bash
+   docker compose exec -T db sqlcmd -C -S localhost -d WhatAreWeEating -y 0 -Q "SELECT TOP 1 Cuerpo FROM CorreosEnCola WHERE Destinatario='ana@example.com' ORDER BY FechaCreacion DESC"
+   ```
+   Copia el enlace y ábrelo (responde la API con la confirmación) o pégalo en **http://localhost:3000/activar**. Sirve una sola vez.
+4. Entra con esa cuenta, crea una receta y envíala a revisión desde **Mis recetas**.
+5. Con el Administrador, publícala o recházala en **Revisión**.
+
+Para recuperar una contraseña, el código sale de la misma consulta y se escribe en **/restablecer**. Las demás funciones, pantalla por pantalla, están en [web/README.md](web/README.md#cómo-provocar-cada-función).
 
 ### Los datos sobreviven
 
@@ -161,6 +182,29 @@ curl.exe -X DELETE "$A/documentos/<id>" -H "Authorization: Bearer $TOKEN"
 También puedes usar **Swagger** (`http://localhost:5228/swagger`): `POST /auth/login`, **Authorize** con el token, y `POST /documentos` muestra un selector para el campo `archivo`.
 
 La autorización se decide en `DocumentoService` (servidor), no solo en el endpoint (RD-06). Un archivo ausente o vacío da un 400 controlado (RD-07).
+
+## Límites de las cantidades
+
+Las cantidades de recetas y despensa se guardan en columnas `decimal(10,2)`. La API responde **400** si una cantidad pasa de `99999999.99` o trae más de dos decimales; antes respondía 500 en el primer caso y redondeaba en silencio en el segundo (`0.001` quedaba en `0`).
+
+Para provocarlo, con una sesión iniciada, envía `PUT /despensa/ingredientes/{id}` con `{"cantidad": 1000000000000, "unidad": "g"}` y después con `{"cantidad": 0.001, "unidad": "g"}`: ambas responden 400. En `POST /recetas` se aplica la misma regla a cada ingrediente.
+
+## Otros rechazos controlados
+
+| Caso | Respuesta | Antes | Cómo provocarlo |
+| :--- | :--- | :--- | :--- |
+| Guardados simultáneos en la despensa que crean el mismo registro | Uno se guarda y los que chocan reciben **409**; basta con repetirlos | 500 | Con un usuario sin ese ingrediente en su despensa, envía a la vez varios `PUT /despensa/ingredientes/{id}` (bloque de abajo). |
+| `POST /recetas` con un elemento vacío en la lista de ingredientes | **400** | 500 | Envía `"ingredientes": [null]`. |
+| Correo con alguno de estos caracteres: `< > ( ) [ ] , ; : " \` | **400** | Se aceptaba el registro | `POST /auth/registro` con `"correo": "x<otro@example.com>"`. La misma validación se aplica al reenviar la activación, al pedir la recuperación de contraseña y al correo del administrador inicial. |
+
+Para los guardados simultáneos, en PowerShell. Antes asigna a `$TOKEN` el token de una sesión de rol `Estandar` (la despensa no admite al Administrador) y a `$ID` el id de un ingrediente que no esté en esa despensa:
+
+```powershell
+$cuerpo = New-TemporaryFile; '{"cantidad": 1, "unidad": "g"}' | Set-Content $cuerpo -Encoding ascii
+curl.exe --parallel --parallel-immediate -s -o NUL -w "%{http_code}\n" -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data-binary "@$cuerpo" "http://localhost:5228/despensa/ingredientes/$($ID)?intento=[1-8]"
+```
+
+Que aparezca el 409 depende de que las peticiones coincidan; con el ingrediente ya guardado todas responden 200.
 
 ## Notificaciones
 

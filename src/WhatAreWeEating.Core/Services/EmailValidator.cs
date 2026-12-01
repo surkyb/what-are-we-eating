@@ -6,6 +6,9 @@ public class EmailValidator : IEmailValidator
 {
     private const int LongitudMaxima = 256;
 
+    // Separan o agrupan direcciones en una cabecera de correo: con ellos «x<otro@dominio.com>» se enviaría a otro buzón
+    private static readonly char[] CaracteresReservados = ['<', '>', '(', ')', '[', ']', ',', ';', ':', '"', '\\'];
+
     public bool IsValid(string? email)
     {
         if (string.IsNullOrWhiteSpace(email))
@@ -21,6 +24,11 @@ public class EmailValidator : IEmailValidator
 
         // Sin caracteres de control (incluido NUL) ni espacios en ninguna parte
         if (trimmed.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)))
+        {
+            return false;
+        }
+
+        if (trimmed.IndexOfAny(CaracteresReservados) >= 0)
         {
             return false;
         }

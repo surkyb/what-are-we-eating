@@ -284,6 +284,7 @@ public class AuthService : IAuthService
             UsuarioId = usuario.Id,
             Tipo = TipoToken.Activacion,
             TokenHash = tokenHash,
+            FechaEmision = ahora,
             FechaVencimiento = ahora.AddHours(24),
             Usado = false
         };
@@ -436,6 +437,7 @@ public class AuthService : IAuthService
                 UsuarioId = usuario.Id,
                 Tipo = TipoToken.Activacion,
                 TokenHash = tokenHash,
+                FechaEmision = ahora,
                 FechaVencimiento = ahora.AddHours(24),
                 Usado = false
             };

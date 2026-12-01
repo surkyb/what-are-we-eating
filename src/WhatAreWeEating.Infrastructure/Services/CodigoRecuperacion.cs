@@ -44,6 +44,7 @@ internal static class CodigoRecuperacion
             UsuarioId = usuario.Id,
             Tipo = TipoToken.RecuperacionPassword,
             TokenHash = hash,
+            FechaEmision = ahora,
             FechaVencimiento = ahora.Add(Vigencia),
             Usado = false,
             Origen = origen,

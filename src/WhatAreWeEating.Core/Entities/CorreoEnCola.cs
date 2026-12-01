@@ -12,7 +12,7 @@ public class CorreoEnCola
     public string Asunto { get; set; } = string.Empty;
     public string Cuerpo { get; set; } = string.Empty;
     public EstadoCorreo Estado { get; set; } = EstadoCorreo.Pendiente;
-    public DateTime FechaCreacion { get; set; } = DateTime.UtcNow;
+    public DateTime FechaCreacion { get; set; }
     public DateTime? FechaEnvio { get; set; }
     public DateTime? FechaUltimoIntento { get; set; }
     public int Intentos { get; set; } = 0;

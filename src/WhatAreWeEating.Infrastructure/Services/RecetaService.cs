@@ -14,10 +14,12 @@ public class RecetaService : IRecetaService
 {
     private readonly AppDbContext _context;
     private readonly IPermisoService _permisos;
+    private readonly TimeProvider _reloj;
     private readonly INotificacionService? _notificaciones;
 
-    public RecetaService(AppDbContext context, IPermisoService permisos, INotificacionService? notificaciones = null)
+    public RecetaService(AppDbContext context, IPermisoService permisos, TimeProvider reloj, INotificacionService? notificaciones = null)
     {
+        _reloj = reloj;
         _context = context;
         _permisos = permisos;
         _notificaciones = notificaciones;
@@ -86,7 +88,8 @@ public class RecetaService : IRecetaService
             Instrucciones = instrucciones,
             AutorId = autorId,
             CategoriaId = nueva.CategoriaId,
-            Estado = EstadoReceta.Borrador
+            Estado = EstadoReceta.Borrador,
+            FechaCreacion = _reloj.GetUtcNow().UtcDateTime
         };
 
         foreach (var linea in nueva.Ingredientes ?? [])

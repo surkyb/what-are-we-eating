@@ -282,7 +282,7 @@ public sealed class AuditoriaUsuariosTests : IDisposable
 
     private static AuthService Autenticacion(AppDbContext contexto)
         => new(contexto, new PasswordHasher(), new PasswordValidator(), new EmailValidator(), new TokenService(),
-            new SesionService(contexto, new PasswordHasher(), null!), new AuditoriaService(contexto, new RelojFijo()));
+            new SesionService(contexto, new PasswordHasher(), null!, new RelojFijo()), new AuditoriaService(contexto, new RelojFijo()), new RelojFijo());
 
     private async Task<Usuario> GuardadoAsync(Guid usuarioId)
     {
@@ -300,8 +300,8 @@ public sealed class AuditoriaUsuariosTests : IDisposable
 
     private static UsuarioAdminService Servicio(AppDbContext contexto)
         // La revocación de sesiones no usa las opciones JWT
-        => new(contexto, new SesionService(contexto, new PasswordHasher(), null!), new TokenService(),
-            new AuditoriaService(contexto, new RelojFijo()));
+        => new(contexto, new SesionService(contexto, new PasswordHasher(), null!, new RelojFijo()), new TokenService(),
+            new AuditoriaService(contexto, new RelojFijo()), new RelojFijo());
 
     private async Task<RegistroAuditoria> UnicoRegistroAsync()
     {

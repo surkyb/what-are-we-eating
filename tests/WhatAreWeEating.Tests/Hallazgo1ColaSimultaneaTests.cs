@@ -47,8 +47,8 @@ public class Hallazgo1ColaSimultaneaTests
 
         var fabrica = proveedor.GetRequiredService<IServiceScopeFactory>();
         var sender = new SenderConSegundoProcesador();
-        var primero = new CorreoProcessor(fabrica, sender, string.Empty);
-        var segundo = new CorreoProcessor(fabrica, sender, string.Empty);
+        var primero = new CorreoProcessor(fabrica, sender, string.Empty, TimeProvider.System);
+        var segundo = new CorreoProcessor(fabrica, sender, string.Empty, TimeProvider.System);
         sender.DuranteElPrimerEnvio = () => segundo.ProcesarAsync();
 
         // Actuar: el código anterior además lanza aquí con la base en memoria; lo que se juzga son las entregas

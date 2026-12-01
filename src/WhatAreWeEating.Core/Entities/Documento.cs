@@ -10,7 +10,7 @@ public class Documento
     public string Nombre { get; set; } = string.Empty;
     public string Tipo { get; set; } = string.Empty;
     public long TamanoBytes { get; set; }
-    public DateTime FechaSubida { get; set; } = DateTime.UtcNow;
+    public DateTime FechaSubida { get; set; }
     public Guid PropietarioId { get; set; }
 
     /// <summary>Nombre del archivo en el almacenamiento (un GUID, nunca el nombre que envió el usuario).</summary>

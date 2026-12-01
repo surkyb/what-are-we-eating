@@ -42,7 +42,7 @@ public class CorreoColaTests
         }
 
         var sender = new SenderQueFalla();
-        var procesador = new CorreoProcessor(proveedor.GetRequiredService<IServiceScopeFactory>(), sender, "clave-secreta");
+        var procesador = new CorreoProcessor(proveedor.GetRequiredService<IServiceScopeFactory>(), sender, "clave-secreta", TimeProvider.System);
         return (procesador, proveedor, sender, id);
     }
 

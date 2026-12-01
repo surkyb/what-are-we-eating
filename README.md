@@ -327,7 +327,20 @@ Una operación rechazada, o que no cambia nada (por ejemplo, desactivar una cuen
 | `entidadId` | Identificador del elemento afectado |
 | `desde`, `hasta` | `yyyy-MM-dd`, en UTC; ambos días incluidos |
 
-Un filtro inválido responde 400 con un mensaje. La API no tiene ninguna ruta para crear, modificar ni borrar registros, y la aplicación rechaza modificarlos o borrarlos desde su acceso a datos. Esa protección es de la aplicación: quien tenga acceso directo a SQL Server puede alterar la tabla.
+Un filtro inválido responde 400 con un mensaje. La API no tiene ninguna ruta para crear, modificar ni borrar registros, y la aplicación rechaza modificarlos o borrarlos desde su acceso a datos. Además, la propia base lo impide (ver [Protección del historial en la base de datos](#protección-del-historial-en-la-base-de-datos)). Quien tenga acceso de administración a SQL Server todavía puede quitar esa protección o vaciar la tabla con `TRUNCATE`.
+
+### Protección del historial en la base de datos
+
+La migración `AuditoriaSoloInsercion` crea en SQL Server el disparador `TR_RegistrosAuditoria_SoloInsercion` sobre `RegistrosAuditoria`. Rechaza todo `UPDATE` y todo `DELETE`, también los que llegan por `ExecuteUpdate`, `ExecuteDelete` o SQL directo con la conexión de la aplicación (`AppDbContext` solo detiene los cambios hechos con `SaveChanges`). Las altas no se afectan. La tabla no tiene llaves foráneas, así que ningún borrado en cascada pasa por el disparador. No cubre `TRUNCATE TABLE` ni a quien pueda ejecutar `DROP TRIGGER`.
+
+Para provocarlo, con el contenedor levantado y al menos un registro en el historial (después de ejecutar el bloque de la sección siguiente):
+
+```powershell
+docker compose exec db sqlcmd -C -d WhatAreWeEating -Q "UPDATE RegistrosAuditoria SET Accion = Accion"
+docker compose exec db sqlcmd -C -d WhatAreWeEating -Q "DELETE FROM RegistrosAuditoria"
+```
+
+Las dos terminan con el error `El historial de auditoría no se puede modificar ni eliminar.` y la tabla queda intacta. La orden `sqlcmd` ya lleva el usuario y la contraseña por las variables que define `docker-compose.yml`.
 
 ### Provocar cada evento y consultarlo
 
@@ -862,6 +875,9 @@ Llamar Post '/auth/recuperar' @{ correo = 'hola' }
 
 # RF-CA-10 solo el correo activo genera un correo Pendiente en la cola (el envío NO ocurre dentro de la operación)
 Sql "SELECT Destinatario, Estado FROM CorreosEnCola WHERE Asunto LIKE '%Recuperaci%'"
+
+# RF-CA-10 cada código guarda cuándo se emitió y cuándo vence (30 minutos después)
+Sql "SELECT FechaEmision, FechaVencimiento FROM TokensUnUso WHERE Tipo='RecuperacionPassword'"
 
 # RF-CA-10 un código nuevo invalida el anterior; inexistente, usado o vencido: 400 y la contraseña no cambia
 $c1 = CodigoRecuperacion 'ana@example.com'

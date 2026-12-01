@@ -30,7 +30,7 @@ public class RecetaIngredienteNuloTests
         {
             var contexto = s.GetRequiredService<AppDbContext>();
             return new RecetaService(contexto,
-                new PermisoService(contexto, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System)));
+                new PermisoService(contexto, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System)), TimeProvider.System);
         });
         // Solo se registra para que se puedan mapear los demás endpoints del grupo; esta ruta no lo usa
         builder.Services.AddSingleton<ISugerenciaRecetasService>(_ => throw new NotSupportedException());

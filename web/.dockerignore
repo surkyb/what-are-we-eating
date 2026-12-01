@@ -1,0 +1,16 @@
+# Se instalan y compilan dentro de la imagen
+node_modules/
+.output/
+dist/
+.tanstack/
+.nitro/
+.wrangler/
+
+# Configuración local: nunca entra a la imagen
+.env
+.env.*
+!.env.example
+
+Dockerfile
+.dockerignore
+*.log

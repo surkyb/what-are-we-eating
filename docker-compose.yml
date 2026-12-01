@@ -46,6 +46,18 @@ services:
       - "${APP_PORT:-5228}:8080"
     restart: unless-stopped
 
+  # Front web. Reenvía /api/... a la API por la red interna, así que no necesita CORS.
+  web:
+    build:
+      context: ./web
+    depends_on:
+      - api
+    environment:
+      API_URL: http://api:8080
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    restart: unless-stopped
+
   # Envío de correos (opcional): docker compose --profile correo up --build
   # El MailWorker procesa la cola una vez y termina; este bucle lo repite cada 15 segundos.
   mailworker:

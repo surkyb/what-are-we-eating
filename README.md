@@ -59,7 +59,7 @@ Solo el front y la API publican un puerto; SQL Server no es accesible desde fuer
 
 Una instalación nueva empieza sin categorías, ingredientes ni recetas.
 
-1. En **http://localhost:3000** entra con el Administrador de ejemplo y, abre **Catálogos** (está en el menú **Más**, o en el botón ☰ si la ventana es angosta) y crea al menos una categoría y un ingrediente.
+1. En **http://localhost:3000** entra con el Administrador de ejemplo, abre **Catálogos** (está en el menú **Más**, o en el botón ☰ si la ventana es angosta) y crea al menos una categoría y un ingrediente.
 2. Cierra la sesión y crea una cuenta en **Crear una cuenta** (nace con rol Estándar).
 3. Para activarla sin un servidor de correo, lee el correo de la cola (cambia la dirección por la que registraste):
    ```bash

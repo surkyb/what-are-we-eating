@@ -34,8 +34,8 @@ public class OpenWeatherClimaService : IClimaService
 
         if (string.IsNullOrWhiteSpace(_apiKey))
         {
-            return new(ResultadoClima.ClaveNoConfigurada,
-                Mensaje: "El servicio de clima no está configurado: falta la variable de entorno OpenWeather__ApiKey.");
+            // Que falte la clave es un asunto de configuración: quien consulta no recibe el nombre de la variable
+            return new(ResultadoClima.ClaveNoConfigurada, Mensaje: MensajeNoDisponible);
         }
 
         try
@@ -82,6 +82,8 @@ public class OpenWeatherClimaService : IClimaService
         }
     }
 
+    private const string MensajeNoDisponible = "El servicio de clima no está disponible en este momento. Intente más tarde.";
+
     private static RespuestaClima NoDisponible()
-        => new(ResultadoClima.ApiNoDisponible, Mensaje: "El servicio de clima no está disponible en este momento. Intente más tarde.");
+        => new(ResultadoClima.ApiNoDisponible, Mensaje: MensajeNoDisponible);
 }

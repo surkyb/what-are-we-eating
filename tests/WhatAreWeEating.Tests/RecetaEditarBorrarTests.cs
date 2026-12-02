@@ -631,7 +631,7 @@ public class RecetaEditarBorrarTests
         => new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(nombreBase).AddInterceptors(interceptores).Options);
 
     private static RecetaService Srv(AppDbContext contexto)
-        => new(contexto, new PermisoService(contexto, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System)));
+        => new(contexto, new PermisoService(contexto, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System)), TimeProvider.System);
 
     private static async Task<(Guid Harina, Guid Sal, Guid Azucar, Guid Categoria, Guid OtraCategoria)> SembrarAsync(string b)
     {

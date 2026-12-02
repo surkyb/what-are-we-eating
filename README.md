@@ -28,7 +28,7 @@ Todo el proyecto (front web, API, SQL Server y los archivos de los documentos) c
 
 1. **Clonar y preparar la configuración** (único paso previo; `.env` no se versiona):
    ```bash
-   git clone <url-del-repo> WhatAreWeEating
+   git clone https://github.com/surkyb/what-are-we-eating.git WhatAreWeEating
    cd WhatAreWeEating
    cp .env.example .env
    ```
@@ -615,7 +615,7 @@ Los comandos se ejecutan desde la raíz del repositorio. Los ejemplos usan Power
 
 1. **Clonar y restaurar:**
    ```powershell
-   git clone <url-del-repo> WhatAreWeEating
+   git clone https://github.com/surkyb/what-are-we-eating.git WhatAreWeEating
    cd WhatAreWeEating
    dotnet restore
    ```

@@ -50,8 +50,9 @@ public class OpenWeatherClimaService : IClimaService
 
             if (respuesta.StatusCode == HttpStatusCode.Unauthorized)
             {
-                return new(ResultadoClima.ApiNoDisponible,
-                    Mensaje: "El servicio de clima rechazó la clave configurada. Verifique OpenWeather__ApiKey.");
+                // Una clave rechazada es un problema de configuración, no de quien consulta: no se le muestra
+                // el nombre de la variable ni que hay una clave; recibe el mismo aviso que ante cualquier otra caída
+                return NoDisponible();
             }
 
             if (!respuesta.IsSuccessStatusCode)

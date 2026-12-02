@@ -98,6 +98,8 @@ public class ClimaYSugerenciasTests
 
         Assert.Equal(ResultadoClima.ApiNoDisponible, r.Resultado);
         Assert.DoesNotContain("clave-secreta-123", r.Mensaje);
+        Assert.DoesNotContain("OpenWeather__ApiKey", r.Mensaje);
+        Assert.DoesNotContain("clave", r.Mensaje, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

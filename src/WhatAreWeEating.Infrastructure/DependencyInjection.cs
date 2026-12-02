@@ -73,6 +73,15 @@ public static class DependencyInjection
         }).RemoveAllLoggers();
         services.AddScoped<ISugerenciaRecetasService, SugerenciaRecetasService>();
 
+        // Asistente de cocina: la clave del modelo llega solo por Llm__ApiKey (RD-10). Se quitan los logs del
+        // cliente HTTP para no registrar las consultas del usuario ni los datos de su despensa.
+        services.AddHttpClient<IClienteModelo, GeminiClienteModelo>(cliente =>
+        {
+            cliente.BaseAddress = new Uri(GeminiClienteModelo.UrlBase);
+            cliente.Timeout = TimeSpan.FromSeconds(20);
+        }).RemoveAllLoggers();
+        services.AddScoped<IAsistenteService, AsistenteService>();
+
         return services;
     }
 }

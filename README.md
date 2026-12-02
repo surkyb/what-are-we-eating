@@ -567,6 +567,26 @@ Y de nuestra operación (`GET /recetas/sugeridas?ciudad=Santo%20Domingo`):
 }
 ```
 
+## Asistente de cocina
+
+`POST /asistente/consultar` (solo rol Estándar) responde preguntas sobre la despensa y las recetas del propio usuario usando un modelo de Gemini. Cada consulta es independiente: no se guarda historial.
+
+- **Qué lee:** su despensa, las recetas que puede preparar (exige el permiso `recetas.consultar-preparables`), sus recetas con su estado y el catálogo de ingredientes por nombre. El usuario sale siempre de la sesión, nunca de lo que diga el modelo.
+- **Qué propone, sin ejecutar:** dejar la cantidad de un ingrediente en la despensa y enviar a revisión una receta propia en `Borrador`. La respuesta trae `accionesPropuestas` con el método, la ruta y el cuerpo; el cambio solo ocurre si el cliente llama a esa ruta, que sigue aplicando su autorización, sus reglas de estado y su auditoría.
+- **Datos que salen del sistema:** el mensaje y los datos de despensa y recetas que el modelo pide se envían a Google. En la capa gratuita pueden usarse para mejorar sus productos: no uses datos sensibles.
+- **Variables:** `LLM_API_KEY` (clave en <https://aistudio.google.com/apikey>) y `LLM_MODEL` (opcional) en `.env`, que llegan a la API como `Llm__ApiKey` y `Llm__Model`. La clave viaja en una cabecera, no en la URL, y los logs del cliente HTTP están desactivados.
+- **Rechazos controlados:** 400 mensaje vacío o de más de 500 caracteres, 401 sin sesión, 403 Administrador, 429 límite del proveedor, 503 sin clave o proveedor caído. Nunca 500 por culpa del proveedor.
+
+Para provocarlo (con la API levantada y una sesión Estándar en `$tokenAna`):
+
+```powershell
+$h = @{ Authorization = "Bearer $tokenAna" }
+$cuerpo = @{ mensaje = "Tengo 800 g de harina, ¿qué puedo cocinar?" } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:5228/asistente/consultar -Headers $h -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($cuerpo))
+```
+
+Con la clave de ejemplo de `.env.example` responde 503; con una clave real responde `respuesta` y, si pediste un cambio, `accionesPropuestas`. Las pruebas usan un modelo simulado: `dotnet test WhatAreWeEating.slnx --filter "FullyQualifiedName~Asistente|FullyQualifiedName~Gemini"`.
+
 ## Ejecución local sin contenedor (opcional)
 
 Lo que sigue describe la ejecución con el SDK de .NET, útil para depurar. Para correr el proyecto basta con la sección [Contenedor](#contenedor).
@@ -606,6 +626,8 @@ Con SQL Server Express la instancia suele llamarse `localhost\SQLEXPRESS`; ajust
 | `Smtp__EnableSsl` | Sí | MailWorker | `true` o `false`: activa SSL/TLS en la conexión SMTP. |
 | `Seed__DatosDemo` | No | API | Con `true`, carga datos de demostración si la base no tiene catálogo ni recetas. En Docker Compose se toma de `SEED_DEMO_DATA`. |
 | `OpenWeather__ApiKey` | No | API | Clave de OpenWeatherMap para `GET /recetas/sugeridas`. Si falta, esa operación responde 503 con un mensaje claro y el resto sigue funcionando. |
+| `Llm__ApiKey` | No | API | Clave de Gemini para `POST /asistente/consultar`. Si falta, esa operación responde 503 con un mensaje claro y el resto sigue funcionando. |
+| `Llm__Model` | No | API | Modelo de Gemini. Si queda vacío se usa `gemini-3.5-flash-lite`. |
 | `Documentos__Ruta` | No | API | Carpeta donde se guardan los archivos de los documentos. En el contenedor es `/data/documentos` (un volumen). |
 | `Documentos__TamanoMaximoBytes` | No | API | Tamaño máximo por archivo; por defecto 10 MB. |
 

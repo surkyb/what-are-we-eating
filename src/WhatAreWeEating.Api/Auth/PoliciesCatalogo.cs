@@ -77,6 +77,9 @@ public static class PoliciesCatalogo
         // Historial de auditoría: solo lectura y solo Administrador
         public const string ConsultarAuditoria = "admin.auditoria.consultar";
 
+        // Asistente de cocina: sus herramientas trabajan con la despensa y las recetas propias, así que solo Estándar
+        public const string ConsultarAsistente = "asistente.consultar";
+
         // Reportes: ambos roles, pero el servicio limita al Estándar a sus propios datos (RF-REP-04)
         public const string ReporteSolicitudesPermiso = "reportes.solicitudes-permiso";
         public const string ReporteRecetasPorCategoria = "reportes.recetas-por-categoria";
@@ -147,6 +150,8 @@ public static class PoliciesCatalogo
         [Operaciones.ListarCorreosCola] = SoloAdministrador,
 
         [Operaciones.ConsultarAuditoria] = SoloAdministrador,
+
+        [Operaciones.ConsultarAsistente] = SoloEstandar,
 
         [Operaciones.ReporteSolicitudesPermiso] = Ambos,
         [Operaciones.ReporteRecetasPorCategoria] = Ambos,

@@ -41,6 +41,8 @@ services:
       Seed__DatosDemo: ${SEED_DEMO_DATA:-false}
       App__BaseUrl: http://localhost:${APP_PORT:-5228}
       OpenWeather__ApiKey: ${OPENWEATHER_API_KEY:-}
+      Llm__ApiKey: ${LLM_API_KEY:-}
+      Llm__Model: ${LLM_MODEL:-}
     volumes:
       - archivos-documentos:/data/documentos
     ports:

@@ -83,14 +83,14 @@ public class Hallazgo1ReservaSimultaneaTests
         }
 
         var entregas = new Entregas();
-        var segundo = new CorreoProcessor(fabricaDelSegundo, entregas, string.Empty);
+        var segundo = new CorreoProcessor(fabricaDelSegundo, entregas, string.Empty, TimeProvider.System);
         Task ejecucionDelSegundo = Task.CompletedTask;
         var interceptor = new AntesDeGuardarLaReserva(async () =>
         {
             ejecucionDelSegundo = segundo.ProcesarAsync();
             await Task.WhenAny(entregas.Enviando.Task, ejecucionDelSegundo);
         });
-        var primero = new CorreoProcessor(Fabrica(nombreBase, raiz, interceptor), entregas, string.Empty);
+        var primero = new CorreoProcessor(Fabrica(nombreBase, raiz, interceptor), entregas, string.Empty, TimeProvider.System);
 
         // Actuar
         await primero.ProcesarAsync();

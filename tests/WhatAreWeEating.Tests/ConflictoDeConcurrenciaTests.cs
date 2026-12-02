@@ -572,14 +572,14 @@ public sealed class ConflictoDeConcurrenciaTests : IDisposable
 
     private static AuditoriaService Auditoria(AppDbContext contexto) => new(contexto, new RelojFijo());
 
-    private static SesionService Sesiones(AppDbContext contexto) => new(contexto, new PasswordHasher(), null!);
+    private static SesionService Sesiones(AppDbContext contexto) => new(contexto, new PasswordHasher(), null!, new RelojFijo());
 
     private static UsuarioAdminService Administracion(AppDbContext contexto)
-        => new(contexto, Sesiones(contexto), new TokenService(), Auditoria(contexto));
+        => new(contexto, Sesiones(contexto), new TokenService(), Auditoria(contexto), new RelojFijo());
 
     private static AuthService Autenticacion(AppDbContext contexto)
         => new(contexto, new PasswordHasher(), new PasswordValidator(), new EmailValidator(), new TokenService(),
-            Sesiones(contexto), Auditoria(contexto));
+            Sesiones(contexto), Auditoria(contexto), new RelojFijo());
 
     private Task<(int Codigo, string Cuerpo)> EnviarAsync(
         IInterceptor interceptor, string metodo, string ruta, object? cuerpo = null, Guid? actorId = null,

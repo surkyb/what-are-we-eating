@@ -202,14 +202,14 @@ public sealed class AuditoriaPasswordTests : IDisposable
 
     private static SesionService Sesiones(AppDbContext contexto)
         // La revocación de sesiones no usa las opciones JWT
-        => new(contexto, new PasswordHasher(), null!);
+        => new(contexto, new PasswordHasher(), null!, new RelojFijo());
 
     private static UsuarioAdminService Administracion(AppDbContext contexto)
-        => new(contexto, Sesiones(contexto), new TokenService(), new AuditoriaService(contexto, new RelojFijo()));
+        => new(contexto, Sesiones(contexto), new TokenService(), new AuditoriaService(contexto, new RelojFijo()), new RelojFijo());
 
     private static AuthService Autenticacion(AppDbContext contexto)
         => new(contexto, new PasswordHasher(), new PasswordValidator(), new EmailValidator(), new TokenService(),
-            Sesiones(contexto), new AuditoriaService(contexto, new RelojFijo()));
+            Sesiones(contexto), new AuditoriaService(contexto, new RelojFijo()), new RelojFijo());
 
     private async Task<string> PedirCodigoAsync()
     {

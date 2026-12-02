@@ -22,6 +22,7 @@ internal static class CodigoRecuperacion
         string introduccion,
         OrigenRestablecimiento origen,
         Guid? administradorId,
+        DateTime ahora,
         CancellationToken cancellationToken)
     {
         // Invalida los códigos de recuperación previos que sigan vigentes
@@ -43,7 +44,8 @@ internal static class CodigoRecuperacion
             UsuarioId = usuario.Id,
             Tipo = TipoToken.RecuperacionPassword,
             TokenHash = hash,
-            FechaVencimiento = DateTime.UtcNow.Add(Vigencia),
+            FechaEmision = ahora,
+            FechaVencimiento = ahora.Add(Vigencia),
             Usado = false,
             Origen = origen,
             IniciadoPorAdministradorId = administradorId
@@ -58,7 +60,7 @@ internal static class CodigoRecuperacion
                      $"Úsalo en POST /auth/restablecer junto con tu nueva contraseña. Expira en {(int)Vigencia.TotalMinutes} minutos y solo sirve una vez.\n\n" +
                      "Si no lo solicitaste, ignora este mensaje.",
             Estado = EstadoCorreo.Pendiente,
-            FechaCreacion = DateTime.UtcNow,
+            FechaCreacion = ahora,
             FechaEnvio = null
         });
     }

@@ -8,6 +8,8 @@ public class TokenUnUso
     public Guid UsuarioId { get; set; }
     public TipoToken Tipo { get; set; }
     public string TokenHash { get; set; } = string.Empty;
+    /// <summary>Cuándo se emitió el código o enlace (RF-CA-10).</summary>
+    public DateTime FechaEmision { get; set; }
     public DateTime FechaVencimiento { get; set; }
     public bool Usado { get; set; } = false;
 

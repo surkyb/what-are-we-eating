@@ -4,7 +4,7 @@ public class Sesion
 {
     public Guid Id { get; set; }
     public Guid UsuarioId { get; set; }
-    public DateTime FechaEmision { get; set; } = DateTime.UtcNow;
+    public DateTime FechaEmision { get; set; }
     public DateTime FechaExpiracion { get; set; }
     public bool Revocada { get; set; } = false;
 }

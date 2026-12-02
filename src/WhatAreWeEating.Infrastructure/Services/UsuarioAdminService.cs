@@ -13,10 +13,12 @@ public class UsuarioAdminService : IUsuarioAdminService
     private readonly ITokenService _tokenService;
 
     private readonly IAuditoriaService _auditoria;
+    private readonly TimeProvider _reloj;
 
     public UsuarioAdminService(AppDbContext context, ISesionService sesionService, ITokenService tokenService,
-        IAuditoriaService auditoria)
+        IAuditoriaService auditoria, TimeProvider reloj)
     {
+        _reloj = reloj;
         _auditoria = auditoria;
         _context = context;
         _sesionService = sesionService;
@@ -59,6 +61,7 @@ public class UsuarioAdminService : IUsuarioAdminService
                 "Un administrador ha invalidado tu contraseña actual. Debes establecer una nueva.",
                 OrigenRestablecimiento.Administrador,
                 actorId,
+                _reloj.GetUtcNow().UtcDateTime,
                 cancellationToken);
 
             // RF-AUD-05: nunca se guardan la contraseña, el código ni hashes
@@ -156,7 +159,7 @@ public class UsuarioAdminService : IUsuarioAdminService
         var estadoAnterior = EstadoCuenta(usuario);
         usuario.Activo = false;
         // Si nunca se activó, se marca igualmente: ningún flujo público puede reactivar a un desactivado
-        usuario.FechaActivacion ??= DateTime.UtcNow;
+        usuario.FechaActivacion ??= _reloj.GetUtcNow().UtcDateTime;
         RegistrarCambioDeEstado(actorId, AccionesAuditoria.DesactivarUsuario, usuario, estadoAnterior);
         try
         {
@@ -183,7 +186,7 @@ public class UsuarioAdminService : IUsuarioAdminService
 
         var estadoAnterior = EstadoCuenta(usuario);
         usuario.Activo = true;
-        usuario.FechaActivacion ??= DateTime.UtcNow;
+        usuario.FechaActivacion ??= _reloj.GetUtcNow().UtcDateTime;
         RegistrarCambioDeEstado(actorId, AccionesAuditoria.ReactivarUsuario, usuario, estadoAnterior);
         try
         {

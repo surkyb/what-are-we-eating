@@ -4,6 +4,7 @@ import { obtenerToken } from "@/lib/api/client";
 import { profileQuery } from "@/lib/queries";
 import { AppShell } from "@/components/AppShell";
 import { FalloDeSesion } from "@/components/FalloDeSesion";
+import { ViktorHost } from "@/components/viktor/ViktorHost";
 import { leerError } from "@/lib/error-message";
 import { destinoSeguro } from "@/lib/navegacion";
 
@@ -45,8 +46,12 @@ function RutaConFallo({ error, reset }: { error: unknown; reset: () => void }) {
 function AuthenticatedLayout() {
   const { data: perfil } = useSuspenseQuery(profileQuery());
   return (
-    <AppShell perfil={perfil}>
-      <Outlet />
-    </AppShell>
+    <>
+      <AppShell perfil={perfil}>
+        <Outlet />
+      </AppShell>
+      {/* El asistente consulta la despensa y las recetas propias: la API solo lo permite al rol Estándar */}
+      {perfil.rol === "Estandar" && <ViktorHost />}
+    </>
   );
 }

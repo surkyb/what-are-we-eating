@@ -42,6 +42,7 @@ public static class DependencyInjection
         // Administración de usuarios y siembra del primer administrador
         services.AddScoped<IUsuarioAdminService, UsuarioAdminService>();
         services.AddScoped<AdminSeeder>();
+        services.AddScoped<DatosDemoSeeder>();
 
         // Gestión de permisos (solicitud, aprobación y aplicación automática)
         services.TryAddSingleton(TimeProvider.System);

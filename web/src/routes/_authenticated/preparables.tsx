@@ -2,11 +2,12 @@ import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { KeyRound, RefreshCw } from "lucide-react";
-import { preparablesQuery, profileQuery } from "@/lib/queries";
+import { casiPreparablesQuery, preparablesQuery, profileQuery } from "@/lib/queries";
 import { createSolicitudPermiso } from "@/functions/permisos-notificaciones.functions";
 import { EmptyPanel, ErrorPanel, LoadingGrid, PageHeader } from "@/components/QueryStates";
 import { RecipeGrid } from "@/components/RecipeGrid";
 import { Button } from "@/components/ui/button";
+import type { MotivoFaltante } from "@/functions/recetas.functions";
 import { leerError } from "@/lib/error-message";
 
 export const Route = createFileRoute("/_authenticated/preparables")({
@@ -29,11 +30,22 @@ export const Route = createFileRoute("/_authenticated/preparables")({
   component: PreparablesPage,
 });
 
+function textoFaltante(motivo: MotivoFaltante, falta: number, unidad: string) {
+  if (motivo === "Ausente") return `no lo tienes (${falta} ${unidad})`;
+  if (motivo === "CantidadInsuficiente") return `faltan ${falta} ${unidad}`;
+  return `tu despensa usa otra unidad; la receta pide ${falta} ${unidad}`;
+}
+
 function PreparablesPage() {
   const { data: perfil } = useQuery(profileQuery());
   const { data, isLoading, error, refetch } = useQuery({
     ...preparablesQuery(),
     enabled: !perfil || perfil.rol === "Estandar",
+  });
+  const permitido = data?.permitido === true;
+  const { data: casi } = useQuery({
+    ...casiPreparablesQuery(),
+    enabled: permitido && (!perfil || perfil.rol === "Estandar"),
   });
   const [solicitando, setSolicitando] = useState(false);
   const [solError, setSolError] = useState("");
@@ -137,7 +149,7 @@ function PreparablesPage() {
             </Button>
           </div>
         </div>
-      ) : data.recetas.length === 0 ? (
+      ) : data.recetas.length === 0 && !casi?.length ? (
         <EmptyPanel
           title="Aún no puedes preparar ninguna receta publicada"
           description="Actualiza las cantidades de tu despensa o verifica que las unidades coincidan exactamente con las recetas."
@@ -148,7 +160,59 @@ function PreparablesPage() {
           }
         />
       ) : (
-        <RecipeGrid recetas={data.recetas} categorias={data.categorias} />
+        <>
+          {data.recetas.length > 0 ? (
+            <RecipeGrid recetas={data.recetas} categorias={data.categorias} />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Todavía no puedes preparar ninguna receta completa, pero estas te quedan cerca.
+            </p>
+          )}
+          {casi && casi.length > 0 && (
+            <section aria-labelledby="casi-titulo" className="mt-12 space-y-4">
+              <div>
+                <h2 id="casi-titulo" className="font-editorial text-2xl font-semibold">
+                  Casi puedes prepararlas
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  De la que menos te falta a la que más, con lo que necesitas conseguir.
+                </p>
+              </div>
+              <ul className="grid gap-4 md:grid-cols-2">
+                {casi.map(({ receta, faltantes }) => (
+                  <li key={receta.id} className="editorial-card rounded-3xl p-5">
+                    <Link
+                      to="/recetas/$id"
+                      params={{ id: receta.id }}
+                      className="font-editorial text-lg font-semibold hover:text-primary"
+                    >
+                      {receta.nombre}
+                    </Link>
+                    <p className="mt-1 text-xs font-medium text-muted-foreground">
+                      {faltantes.length === 1
+                        ? "Te falta 1 ingrediente"
+                        : `Te faltan ${faltantes.length} ingredientes`}{" "}
+                      de {receta.ingredientes.length}
+                    </p>
+                    <ul className="mt-3 space-y-1.5 text-sm">
+                      {faltantes.map((f) => (
+                        <li
+                          key={f.ingredienteId}
+                          className="flex flex-wrap justify-between gap-x-3"
+                        >
+                          <span className="font-medium">{f.nombre}</span>
+                          <span className="text-muted-foreground">
+                            {textoFaltante(f.motivo, f.falta, f.unidad)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
       )}
     </>
   );

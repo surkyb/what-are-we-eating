@@ -109,6 +109,19 @@ public static class RecetasEndpoints
             return r.Exito ? Results.Ok(r.Valor!.Select(ToResponse)) : ToError(r.Codigo, r.Mensaje);
         }).RequiereOperacion(PoliciesCatalogo.Operaciones.ListarRecetasPreparables).WithName("ListarRecetasPreparables");
 
+        // 8b. Casi preparables: lo que le falta al usuario para cada receta; mismo permiso que /preparables
+        grupo.MapGet("/casi-preparables", async (ClaimsPrincipal user, IRecetaService recetas, CancellationToken ct) =>
+        {
+            if (!user.TryGetUsuarioId(out var usuarioId)) return Results.Unauthorized();
+
+            var r = await recetas.ListarCasiPreparablesAsync(usuarioId, ct);
+            return r.Exito
+                ? Results.Ok(r.Valor!.Select(c => new RecetaCasiPreparableResponse(
+                    ToResponse(c.Receta),
+                    c.Faltantes.Select(f => new IngredienteFaltanteResponse(f.IngredienteId, f.Nombre, f.Falta, f.Unidad, f.Motivo.ToString())))))
+                : ToError(r.Codigo, r.Mensaje);
+        }).RequiereOperacion(PoliciesCatalogo.Operaciones.ListarRecetasCasiPreparables).WithName("ListarRecetasCasiPreparables");
+
         // 9. Sugerencia según el clima actual de una ciudad (API externa; la clave sale de OpenWeather__ApiKey)
         grupo.MapGet("/sugeridas", async (string? ciudad, ISugerenciaRecetasService sugerencias, CancellationToken ct) =>
         {

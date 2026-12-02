@@ -54,6 +54,7 @@ public static class PoliciesCatalogo
         public const string EditarReceta = "recetas.editar";
         public const string BorrarReceta = "recetas.borrar";
         public const string ListarRecetasPreparables = "recetas.listar-preparables";
+        public const string ListarRecetasCasiPreparables = "recetas.listar-casi-preparables";
         public const string SugerirRecetasPorClima = "recetas.sugerir-por-clima";
 
         // Manejador de documentos (Core): cualquier usuario con sesión; el dueño o el Administrador lo decide el servicio (RD-06)
@@ -126,6 +127,7 @@ public static class PoliciesCatalogo
         [Operaciones.EditarReceta] = SoloEstandar,
         [Operaciones.BorrarReceta] = SoloEstandar,
         [Operaciones.ListarRecetasPreparables] = SoloEstandar,
+        [Operaciones.ListarRecetasCasiPreparables] = SoloEstandar,
         [Operaciones.SugerirRecetasPorClima] = Ambos,
 
         [Operaciones.SubirDocumento] = Ambos,

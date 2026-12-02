@@ -59,6 +59,13 @@ Solo el front y la API publican un puerto; SQL Server no es accesible desde fuer
 
 Una instalación nueva empieza sin categorías, ingredientes ni recetas.
 
+**Para empezar con datos de demostración,** escribe `SEED_DEMO_DATA=true` en `.env` antes de `docker compose up`. Al arrancar, la API carga 5 categorías, 17 ingredientes y 9 recetas publicadas, y escribe en su registro `Siembra: datos de demostración cargados`. Con eso puedes saltarte la creación del catálogo del paso 1 y explorar las recetas, guardar la despensa y probar las sugerencias.
+
+- Solo se cargan si la base **no tiene ninguna categoría, ingrediente ni receta**; si ya tiene datos, no cambia nada.
+- Las recetas figuran como de «Cocina de demostración», una cuenta inactiva con la que no se puede iniciar sesión. Aparece en la lista de usuarios y sus recetas cuentan en los reportes del Administrador.
+- Pasar la variable a `false` después no borra lo ya cargado.
+- Las comprobaciones detalladas de más abajo suponen una base **sin** estos datos.
+
 1. En **http://localhost:3000** entra con el Administrador de ejemplo, abre **Catálogos** (está en el menú **Más**, o en el botón ☰ si la ventana es angosta) y crea al menos una categoría y un ingrediente.
 2. Cierra la sesión y crea una cuenta en **Crear una cuenta** (nace con rol Estándar).
 3. Para activarla sin un servidor de correo, lee el correo de la cola (cambia la dirección por la que registraste):
@@ -592,6 +599,7 @@ Con SQL Server Express la instancia suele llamarse `localhost\SQLEXPRESS`; ajust
 | `Smtp__Password` | Sí | MailWorker | Contraseña (o contraseña de aplicación) de esa cuenta SMTP. Nunca se imprime ni se guarda en `UltimoError`. |
 | `Smtp__From` | Sí | MailWorker | Dirección remitente de los correos. |
 | `Smtp__EnableSsl` | Sí | MailWorker | `true` o `false`: activa SSL/TLS en la conexión SMTP. |
+| `Seed__DatosDemo` | No | API | Con `true`, carga datos de demostración si la base no tiene catálogo ni recetas. En Docker Compose se toma de `SEED_DEMO_DATA`. |
 | `OpenWeather__ApiKey` | No | API | Clave de OpenWeatherMap para `GET /recetas/sugeridas`. Si falta, esa operación responde 503 con un mensaje claro y el resto sigue funcionando. |
 | `Documentos__Ruta` | No | API | Carpeta donde se guardan los archivos de los documentos. En el contenedor es `/data/documentos` (un volumen). |
 | `Documentos__TamanoMaximoBytes` | No | API | Tamaño máximo por archivo; por defecto 10 MB. |

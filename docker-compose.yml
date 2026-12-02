@@ -38,6 +38,7 @@ services:
       Seed__AdminEmail: ${SEED_ADMIN_EMAIL:-}
       Seed__AdminName: ${SEED_ADMIN_NAME:-Administrador}
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-}
+      Seed__DatosDemo: ${SEED_DEMO_DATA:-false}
       App__BaseUrl: http://localhost:${APP_PORT:-5228}
       OpenWeather__ApiKey: ${OPENWEATHER_API_KEY:-}
     volumes:

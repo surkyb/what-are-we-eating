@@ -86,6 +86,20 @@ catch (Exception ex)
     Console.Error.WriteLine($"Aviso: no se pudo ejecutar la siembra del administrador ({ex.GetType().Name}). Verifique la base de datos y las migraciones.");
 }
 
+// Datos de demostración, solo si se piden con Seed__DatosDemo=true y la base no tiene catálogo
+try
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var datosDemo = scope.ServiceProvider.GetRequiredService<DatosDemoSeeder>();
+    var activado = string.Equals(app.Configuration["Seed:DatosDemo"]?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+    Console.WriteLine(await datosDemo.SembrarAsync(activado));
+}
+catch (Exception ex)
+{
+    // Solo el tipo: el mensaje podría incluir datos de conexión
+    Console.Error.WriteLine($"Aviso: no se pudieron cargar los datos de demostración ({ex.GetType().Name}).");
+}
+
 // Middleware global de manejo de excepciones (RD-08)
 app.UseErrorHandling();
 

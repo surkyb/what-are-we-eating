@@ -112,7 +112,7 @@ public sealed class BloqueoSimultaneoTests : IDisposable
 
     // La firma de las sesiones no interviene: ningún caso llega a emitir un token
     private static SesionService Sesiones(AppDbContext contexto, Func<Task>? alVerificar = null)
-        => new(contexto, new HasherConCruce(alVerificar), null!);
+        => new(contexto, new HasherConCruce(alVerificar), null!, TimeProvider.System);
 
     private sealed class HasherConCruce(Func<Task>? accion) : IPasswordHasher
     {

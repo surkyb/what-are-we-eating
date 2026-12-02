@@ -14,10 +14,12 @@ public class RecetaService : IRecetaService
 {
     private readonly AppDbContext _context;
     private readonly IPermisoService _permisos;
+    private readonly TimeProvider _reloj;
     private readonly INotificacionService? _notificaciones;
 
-    public RecetaService(AppDbContext context, IPermisoService permisos, INotificacionService? notificaciones = null)
+    public RecetaService(AppDbContext context, IPermisoService permisos, TimeProvider reloj, INotificacionService? notificaciones = null)
     {
+        _reloj = reloj;
         _context = context;
         _permisos = permisos;
         _notificaciones = notificaciones;
@@ -80,7 +82,8 @@ public class RecetaService : IRecetaService
             Instrucciones = contenido.Instrucciones,
             AutorId = autorId,
             CategoriaId = nueva.CategoriaId,
-            Estado = EstadoReceta.Borrador
+            Estado = EstadoReceta.Borrador,
+            FechaCreacion = _reloj.GetUtcNow().UtcDateTime
         };
 
         foreach (var linea in contenido.Lineas)
@@ -518,7 +521,7 @@ public class RecetaService : IRecetaService
         {
             case EstadoReceta.EnRevision:
                 await _notificaciones.NotificarAAdministradoresAsync(
-                    TiposNotificacion.RecetaEnRevision,
+                    TiposNotificacionReceta.EnRevision,
                     "Receta pendiente de revisión",
                     $"La receta '{receta.Nombre}' fue enviada a revisión.",
                     excluirUsuarioId: actorId, cancellationToken: ct);
@@ -526,13 +529,13 @@ public class RecetaService : IRecetaService
 
             case EstadoReceta.Publicada:
                 await _notificaciones.NotificarAsync(
-                    receta.AutorId, TiposNotificacion.RecetaPublicada,
+                    receta.AutorId, TiposNotificacionReceta.Publicada,
                     "Receta publicada", $"Tu receta '{receta.Nombre}' fue publicada.", ct);
                 break;
 
             case EstadoReceta.Rechazada:
                 await _notificaciones.NotificarAsync(
-                    receta.AutorId, TiposNotificacion.RecetaRechazada,
+                    receta.AutorId, TiposNotificacionReceta.Rechazada,
                     "Receta rechazada", $"Tu receta '{receta.Nombre}' fue rechazada. Motivo: {receta.MotivoRechazo}", ct);
                 break;
         }

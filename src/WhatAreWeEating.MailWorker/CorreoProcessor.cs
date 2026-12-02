@@ -16,9 +16,11 @@ public sealed class CorreoProcessor
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IEmailSender _sender;
     private readonly string _secreto;
+    private readonly TimeProvider _reloj;
 
-    public CorreoProcessor(IServiceScopeFactory scopeFactory, IEmailSender sender, string secreto)
+    public CorreoProcessor(IServiceScopeFactory scopeFactory, IEmailSender sender, string secreto, TimeProvider reloj)
     {
+        _reloj = reloj;
         _scopeFactory = scopeFactory;
         _sender = sender;
         _secreto = secreto;
@@ -51,7 +53,7 @@ public sealed class CorreoProcessor
             var correo = await context.CorreosEnCola.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
             // RF-NOT-12: se reserva ANTES de enviar; sin la reserva guardada no se envía nada
-            if (correo is null || !correo.Reservar(DateTime.UtcNow)
+            if (correo is null || !correo.Reservar(_reloj.GetUtcNow().UtcDateTime)
                 || !await GuardarSiNadieMasCambioAsync(context, cancellationToken))
             {
                 omitidos++;
@@ -72,7 +74,7 @@ public sealed class CorreoProcessor
                 var mensaje = Sanitizar(ex);
                 correo.Intentos++;
                 correo.UltimoError = mensaje;
-                correo.FechaUltimoIntento = DateTime.UtcNow;
+                correo.FechaUltimoIntento = _reloj.GetUtcNow().UtcDateTime;
 
                 // RF-NOT-10: al agotar los intentos el correo queda Fallido y deja de reintentarse (sin borrarse)
                 var agotado = correo.Intentos >= CorreoEnCola.MaxIntentos;
@@ -90,7 +92,7 @@ public sealed class CorreoProcessor
             }
 
             correo.Estado = EstadoCorreo.Enviado;
-            correo.FechaEnvio = DateTime.UtcNow;
+            correo.FechaEnvio = _reloj.GetUtcNow().UtcDateTime;
             correo.FechaUltimoIntento = correo.FechaEnvio;
             correo.UltimoError = null;
             correo.ReservadoHasta = null;

@@ -35,7 +35,8 @@ services.AddSingleton<IEmailSender, SmtpEmailSender>();
 services.AddSingleton(sp => new CorreoProcessor(
     sp.GetRequiredService<IServiceScopeFactory>(),
     sp.GetRequiredService<IEmailSender>(),
-    settings.Password));
+    settings.Password,
+    sp.GetRequiredService<TimeProvider>()));
 
 await using var provider = services.BuildServiceProvider();
 

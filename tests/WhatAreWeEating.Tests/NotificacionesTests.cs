@@ -5,6 +5,7 @@ using WhatAreWeEating.Core.Interfaces;
 using WhatAreWeEating.Core.Permisos;
 using WhatAreWeEating.Infrastructure;
 using WhatAreWeEating.Infrastructure.Services;
+using WhatAreWeEating.Recetas;
 using WhatAreWeEating.Recetas.Interfaces;
 
 namespace WhatAreWeEating.Tests;
@@ -53,7 +54,7 @@ public class NotificacionesTests
         {
             Contexto = contexto, Admin1 = e.Admin1, Admin2 = e.Admin2, Ana = e.Ana, Beto = e.Beto,
             Notificaciones = e.Notificaciones, Permisos = permisos,
-            Recetas = new RecetaService(contexto, permisos, e.Notificaciones)
+            Recetas = new RecetaService(contexto, permisos, TimeProvider.System, e.Notificaciones)
         };
     }
 
@@ -142,8 +143,8 @@ public class NotificacionesTests
         await e.Recetas.EnviarARevisionAsync(e.Ana.Id, RolUsuario.Estandar, receta.Id);
 
         // Verificar
-        Assert.Single(await De(e, e.Admin1), n => n.Tipo == TiposNotificacion.RecetaEnRevision);
-        Assert.Single(await De(e, e.Admin2), n => n.Tipo == TiposNotificacion.RecetaEnRevision);
+        Assert.Single(await De(e, e.Admin1), n => n.Tipo == TiposNotificacionReceta.EnRevision);
+        Assert.Single(await De(e, e.Admin2), n => n.Tipo == TiposNotificacionReceta.EnRevision);
         Assert.Empty(await De(e, e.Ana));
     }
 
@@ -161,7 +162,7 @@ public class NotificacionesTests
 
         // Verificar
         var notificacion = Assert.Single(await De(e, e.Ana));
-        Assert.Equal(TiposNotificacion.RecetaRechazada, notificacion.Tipo);
+        Assert.Equal(TiposNotificacionReceta.Rechazada, notificacion.Tipo);
         Assert.Contains("falta detalle", notificacion.Mensaje);
     }
 

@@ -26,9 +26,11 @@ public class SesionService : ISesionService
     private readonly AppDbContext _context;
     private readonly IPasswordHasher _passwordHasher;
     private readonly JwtOptions _jwt;
+    private readonly TimeProvider _reloj;
 
-    public SesionService(AppDbContext context, IPasswordHasher passwordHasher, JwtOptions jwt)
+    public SesionService(AppDbContext context, IPasswordHasher passwordHasher, JwtOptions jwt, TimeProvider reloj)
     {
+        _reloj = reloj;
         _context = context;
         _passwordHasher = passwordHasher;
         _jwt = jwt;
@@ -48,7 +50,7 @@ public class SesionService : ISesionService
             .FirstOrDefaultAsync(u => u.Correo == correoNormalizado, cancellationToken);
 
         var passwordCorrecta = _passwordHasher.VerifyPassword(password ?? string.Empty, usuario?.PasswordHash ?? HashFicticio);
-        var ahora = DateTime.UtcNow;
+        var ahora = _reloj.GetUtcNow().UtcDateTime;
         var bloqueado = usuario?.BloqueadoHasta is { } hasta && hasta > ahora;
 
         if (usuario is null || !passwordCorrecta)
@@ -124,7 +126,7 @@ public class SesionService : ISesionService
 
     public async Task<UsuarioAutenticado?> ValidarYObtenerUsuarioAsync(Guid sesionId, CancellationToken cancellationToken = default)
     {
-        var ahora = DateTime.UtcNow;
+        var ahora = _reloj.GetUtcNow().UtcDateTime;
 
         return await _context.Sesiones
             .AsNoTracking()

@@ -39,7 +39,7 @@ public static class PoliciesCatalogo
         public const string CrearIngrediente = "recetas.ingredientes.crear";
         public const string BorrarCategoria = "recetas.categorias.borrar";
         public const string BorrarIngrediente = "recetas.ingredientes.borrar";
-        public const string ListarCategorias ="recetas.categorias.listar";
+        public const string ListarCategorias = "recetas.categorias.listar";
         public const string ListarIngredientes = "recetas.ingredientes.listar";
         public const string CrearReceta = "recetas.crear";
         public const string EnviarRecetaARevision = "recetas.enviar-a-revision";

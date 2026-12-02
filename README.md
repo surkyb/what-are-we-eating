@@ -1305,6 +1305,21 @@ Sql "DELETE FROM Sesiones WHERE UsuarioId IN $in; DELETE FROM TokensUnUso WHERE 
 
 Si tu base ya tiene usuarios reales con correos `@example.com`, no ejecutes esta limpieza tal cual.
 
+### Errores inesperados no se filtran (RD-08)
+
+`ErrorHandlingMiddleware` va primero en la tubería de la API. Un fallo que ninguna regla previó responde `500` con un mensaje genérico en JSON, sin textos de la excepción, trazas, SQL ni datos de conexión, también en `Development`; el detalle queda solo en el registro del servidor. Un cuerpo JSON roto o con tipos incorrectos responde `400`.
+
+Para provocarlo con la pila levantada, detén la base y llama a una ruta que la necesite:
+
+```powershell
+docker compose stop db
+curl.exe -i -X POST http://localhost:5228/auth/login -H "Content-Type: application/json" --data-raw '{\"correo\":\"a@example.com\",\"password\":\"x\"}'
+curl.exe -i -X POST http://localhost:5228/auth/login -H "Content-Type: application/json" --data-raw '{rota'
+docker compose start db
+```
+
+Se espera `500` con «Ha ocurrido un error inesperado…» y luego `400` con «La solicitud no es válida…». La prueba automática está en `ErrorHandlingMiddlewareTests`.
+
 ---
 
 ## Diseño de componentes

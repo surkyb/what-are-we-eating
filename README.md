@@ -1075,7 +1075,7 @@ Funcionalidades separables (RF-NEG-02), cada una con su método en `IRecetaServi
 | 12 | Quitar un ingrediente de la despensa | `DELETE /despensa/ingredientes/{id}` | Estándar |
 | 13 | Recetas casi preparables, con lo que falta de cada una | `GET /recetas/casi-preparables` | Estándar con el permiso `recetas.consultar-preparables` |
 
-Para apoyar la creación, el Administrador da de alta categorías (`POST /categorias`) e ingredientes (`POST /ingredientes`); los lista cualquiera de los dos roles (sin sesión, 401).
+Para apoyar la creación, el Administrador da de alta categorías (`POST /categorias`) e ingredientes (`POST /ingredientes`); los lista cualquiera de los dos roles (sin sesión, 401). Solo el Administrador también los borra (`DELETE /categorias/{id}`, `DELETE /ingredientes/{id}`), con las reglas de [Borrar categorías e ingredientes](#borrar-categorías-e-ingredientes); no se pueden editar.
 
 `GET /recetas/casi-preparables` devuelve las recetas publicadas que aún no se pueden preparar, de la que menos ingredientes falta a la que más. Cada una trae `faltantes`: `nombre`, `falta` (cantidad que falta, en la unidad de la receta), `unidad` y `motivo` (`Ausente`, `CantidadInsuficiente` o `UnidadDistinta`; en este último `falta` es la cantidad completa que pide la receta, porque no se convierten unidades). Las ya preparables no aparecen y se exige el mismo permiso.
 
@@ -1230,6 +1230,44 @@ Llamar Get '/despensa' $null $tb
 ```
 
 En la web: «Mis recetas» muestra **Editar** y **Borrar** (con confirmación) en los borradores, y **Borrar** solo si nunca fueron rechazados; «Mi despensa» muestra **Quitar** en cada ingrediente. Pruebas: `dotnet test WhatAreWeEating.slnx --filter "FullyQualifiedName~RecetaEditarBorrar|FullyQualifiedName~DespensaQuitar"` y `npm test` en `web/`.
+
+#### Borrar categorías e ingredientes
+
+Solo el Administrador (operaciones `recetas.categorias.borrar` y `recetas.ingredientes.borrar` en `PoliciesCatalogo`). No se pueden editar. Un elemento se borra solo si nadie lo usa:
+
+| Operación | Cuándo se puede | Respuesta |
+| :--- | :--- | :--- |
+| `DELETE /categorias/{id}` | Ninguna receta (de cualquier estado) la usa | 204 sin cuerpo · 404 no existe · 409 tiene recetas · 403 si no es Administrador |
+| `DELETE /ingredientes/{id}` | Ninguna receta ni despensa lo usa | 204 sin cuerpo · 404 no existe · 409 está en una receta o despensa · 403 si no es Administrador |
+
+Las claves foráneas son `Restrict`: la base misma impide borrar algo en uso. `RecetaService` comprueba el uso antes de borrar y, si otra petición lo toma entre la comprobación y el guardado (por ejemplo, alguien crea una receta con esa categoría), traduce el rechazo de la clave foránea a 409; si la otra petición lo borró primero, a 404. En el otro sentido, crear o editar una receta (o guardar en la despensa) con un elemento que se borró justo antes de guardar responde 400 «ya no existe», nunca 500. El borrado no se registra en la auditoría: sumar `Categoria` e `Ingrediente` a las entidades filtrables cambiaría el contrato del historial (hoy `?entidad=Categoria` responde 400).
+
+Con `$a` (Administrador), `$ta` (Estándar) y `$cat`, `$harina` de la sección 7, donde `$cat` ya tiene la receta de Ana si no la borró:
+
+```powershell
+# Estándar: 403. Sin token: 401
+Llamar Delete "/categorias/$cat" $null $ta
+Llamar Delete "/ingredientes/$harina" $null $ta
+
+# En uso: 409 con el motivo («tiene recetas asociadas» / «está en recetas o en la despensa de algún usuario»)
+$idPan = ((Llamar Post '/recetas' @{ nombre = 'Prueba Pan'; instrucciones = 'Hornear.'; categoriaId = $cat; ingredientes = @(@{ ingredienteId = $harina; cantidad = 100; unidad = 'g' }) } $ta).Substring(4) | ConvertFrom-Json).id
+Llamar Delete "/categorias/$cat" $null $a
+Llamar Delete "/ingredientes/$harina" $null $a
+
+# Libres: se crean y se borran, 204; la segunda vez, 404. Un id inventado: 404
+$libre = ((Llamar Post '/categorias' @{ nombre = 'Prueba Libre' } $a).Substring(4) | ConvertFrom-Json).id
+Llamar Delete "/categorias/$libre" $null $a
+Llamar Delete "/categorias/$libre" $null $a
+$sal = ((Llamar Post '/ingredientes' @{ nombre = 'Prueba Sal'; unidadBase = 'g' } $a).Substring(4) | ConvertFrom-Json).id
+Llamar Delete "/ingredientes/$sal" $null $a
+Llamar Delete "/ingredientes/$([guid]::NewGuid())" $null $a
+
+# Al borrar la receta, la categoría y el ingrediente quedan libres: 204
+Llamar Delete "/recetas/$idPan" $null $ta
+Llamar Delete "/categorias/$cat" $null $a
+```
+
+Con `curl`: `curl -X DELETE http://localhost:5228/categorias/<id> -H "Authorization: Bearer $TAD"` (el mismo patrón para `/ingredientes/<id>`; `-i` muestra el código). En la web, «Catálogos» muestra **Eliminar** (con confirmación) en cada categoría e ingrediente y el mensaje del 409 si está en uso. Pruebas: `dotnet test WhatAreWeEating.slnx --filter "FullyQualifiedName~CatalogosBorrar"` y `npm test` en `web/`.
 
 ### 8. Gestión de permisos
 

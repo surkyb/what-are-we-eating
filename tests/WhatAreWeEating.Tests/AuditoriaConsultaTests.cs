@@ -138,7 +138,7 @@ public class AuditoriaConsultaTests
     [Theory]
     [InlineData("usuarioId", "abc")]
     [InlineData("entidadId", "123")]
-    [InlineData("entidad", "Receta")]
+    [InlineData("entidad", "Categoria")]
     [InlineData("entidad", "1")]
     [InlineData("entidad", "Usuario,Documento")]
     [InlineData("desde", "10-11-2026")]

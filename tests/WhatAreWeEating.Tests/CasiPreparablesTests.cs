@@ -20,7 +20,7 @@ public class CasiPreparablesTests
         var opciones = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         var contexto = new AppDbContext(opciones);
         var permisos = new PermisoService(contexto, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System));
-        var recetas = new RecetaService(contexto, permisos, TimeProvider.System);
+        var recetas = new RecetaService(contexto, permisos, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System));
         var usuario = Guid.NewGuid();
         var admin = Guid.NewGuid();
 

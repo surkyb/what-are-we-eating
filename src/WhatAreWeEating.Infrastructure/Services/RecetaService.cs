@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using WhatAreWeEating.Core.Auditoria;
 using WhatAreWeEating.Core.Entities;
 using WhatAreWeEating.Core.Enums;
 using WhatAreWeEating.Core.Interfaces;
@@ -15,11 +16,15 @@ public class RecetaService : IRecetaService
     private readonly AppDbContext _context;
     private readonly IPermisoService _permisos;
     private readonly TimeProvider _reloj;
+    private readonly IAuditoriaService _auditoria;
     private readonly INotificacionService? _notificaciones;
 
-    public RecetaService(AppDbContext context, IPermisoService permisos, TimeProvider reloj, INotificacionService? notificaciones = null)
+    public RecetaService(
+        AppDbContext context, IPermisoService permisos, TimeProvider reloj, IAuditoriaService auditoria,
+        INotificacionService? notificaciones = null)
     {
         _reloj = reloj;
+        _auditoria = auditoria;
         _context = context;
         _permisos = permisos;
         _notificaciones = notificaciones;
@@ -280,12 +285,18 @@ public class RecetaService : IRecetaService
             return new(ResultadoReceta.NoEncontrada, Mensaje: "La receta no existe.");
         }
 
+        // Los valores anteriores se capturan antes de que la entidad cambie
+        var anterior = ValoresDeDecision(receta);
+
         // Toda la regla vive en Receta.Transicionar (RD-04); aquí solo se persiste si fue Ok
         var resultado = receta.Transicionar(destino, actorId, rol, motivo);
         if (resultado != ResultadoReceta.Ok)
         {
             return new(resultado, Mensaje: MensajeDe(resultado));
         }
+
+        // La decisión administrativa queda en el historial; se guarda junto con el cambio de estado
+        RegistrarDecision(receta, destino, actorId, anterior);
 
         // RF-NOT-03: la transición válida dispara la notificación; se guarda junto con el cambio de estado
         await NotificarTransicionAsync(receta, destino, actorId, ct);
@@ -561,6 +572,27 @@ public class RecetaService : IRecetaService
     }
 
     // ---- Apoyo ----
+
+    private static Dictionary<string, object?> ValoresDeDecision(Receta receta)
+        => new() { ["Estado"] = receta.Estado, ["MotivoRechazo"] = receta.MotivoRechazo };
+
+    // Publicar, rechazar y archivar son decisiones sobre el contenido de la plataforma (RF-AUD)
+    private void RegistrarDecision(Receta receta, EstadoReceta destino, Guid actorId, Dictionary<string, object?> anterior)
+    {
+        var accion = destino switch
+        {
+            EstadoReceta.Publicada => AccionesAuditoria.PublicarReceta,
+            EstadoReceta.Rechazada => AccionesAuditoria.RechazarReceta,
+            EstadoReceta.Archivada => AccionesAuditoria.ArchivarReceta,
+            _ => null
+        };
+        if (accion is null)
+        {
+            return;
+        }
+
+        _auditoria.Registrar(actorId, accion, EntidadesAuditadas.Receta, receta.Id, anterior, ValoresDeDecision(receta));
+    }
 
     private async Task NotificarTransicionAsync(Receta receta, EstadoReceta destino, Guid actorId, CancellationToken ct)
     {

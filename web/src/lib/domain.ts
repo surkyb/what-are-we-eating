@@ -8,7 +8,7 @@ export type EstadoCorreo = "Pendiente" | "Enviado" | "Fallido";
 
 export type PermisoCatalogo = "directorio.consultar" | "recetas.consultar-preparables";
 
-export type EntidadAuditada = "SolicitudPermiso" | "Documento" | "Usuario";
+export type EntidadAuditada = "SolicitudPermiso" | "Documento" | "Usuario" | "Receta";
 
 export const CATALOGO_PERMISOS: readonly PermisoCatalogo[] = [
   "directorio.consultar",
@@ -19,6 +19,7 @@ export const ENTIDADES_AUDITADAS: readonly EntidadAuditada[] = [
   "SolicitudPermiso",
   "Documento",
   "Usuario",
+  "Receta",
 ] as const;
 
 export const LONGITUD_MAXIMA_MOTIVO = 500;

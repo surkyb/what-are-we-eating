@@ -36,6 +36,19 @@ public static class RecetasEndpoints
             => Results.Ok(await recetas.ListarIngredientesAsync(ct)))
             .RequiereOperacion(PoliciesCatalogo.Operaciones.ListarIngredientes).WithName("ListarIngredientes");
 
+        // Borrar un elemento del catálogo que nadie usa; en uso responde 409
+        catalogos.MapDelete("/categorias/{id:guid}", async (Guid id, IRecetaService recetas, CancellationToken ct) =>
+        {
+            var r = await recetas.BorrarCategoriaAsync(id, ct);
+            return r.Exito ? Results.NoContent() : ToError(r.Codigo, r.Mensaje);
+        }).RequiereOperacion(PoliciesCatalogo.Operaciones.BorrarCategoria).WithName("BorrarCategoria");
+
+        catalogos.MapDelete("/ingredientes/{id:guid}", async (Guid id, IRecetaService recetas, CancellationToken ct) =>
+        {
+            var r = await recetas.BorrarIngredienteAsync(id, ct);
+            return r.Exito ? Results.NoContent() : ToError(r.Codigo, r.Mensaje);
+        }).RequiereOperacion(PoliciesCatalogo.Operaciones.BorrarIngrediente).WithName("BorrarIngrediente");
+
         var grupo = app.MapGroup("/recetas").WithTags("Recetas");
 
         // 1. Crear: la receta nace en Borrador

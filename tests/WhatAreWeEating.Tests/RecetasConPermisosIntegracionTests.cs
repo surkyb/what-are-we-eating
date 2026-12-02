@@ -23,7 +23,7 @@ public class RecetasConPermisosIntegracionTests
             .Options;
         var contexto = new AppDbContext(opciones);
         var permisos = new PermisoService(contexto, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System));
-        var recetas = new RecetaService(contexto, permisos, TimeProvider.System);
+        var recetas = new RecetaService(contexto, permisos, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System));
         var escenario = new Escenario(recetas, permisos, Guid.NewGuid(), Guid.NewGuid());
 
         // Una receta publicada con un ingrediente, y la despensa del Estándar con lo necesario para prepararla

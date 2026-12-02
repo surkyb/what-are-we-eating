@@ -34,7 +34,7 @@ public class DespensaQuitarTests
         => new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(nombreBase).AddInterceptors(interceptores).Options);
 
     private static RecetaService Srv(AppDbContext contexto)
-        => new(contexto, new PermisoService(contexto, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System)), TimeProvider.System);
+        => new(contexto, new PermisoService(contexto, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System)), TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System));
 
     private static async Task<(Guid Harina, Guid Sal)> SembrarAsync(string b)
     {

@@ -22,7 +22,7 @@ public class CantidadesExtremasTests
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options);
         var permisos = new PermisoService(contexto, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System));
-        var recetas = new RecetaService(contexto, permisos, TimeProvider.System);
+        var recetas = new RecetaService(contexto, permisos, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System));
         var categoria = (await recetas.CrearCategoriaAsync("Platos")).Valor!;
         var ingrediente = (await recetas.CrearIngredienteAsync("Harina", "g")).Valor!;
         return new Escenario(contexto, recetas, categoria.Id, ingrediente.Id);

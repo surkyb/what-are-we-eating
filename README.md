@@ -364,6 +364,11 @@ Cada registro tiene `id`, `usuarioActorId`, `accion`, `entidad`, `entidadId`, `f
 | Reactivar una cuenta | `ReactivarUsuario` | `Usuario` |
 | Forzar un restablecimiento | `ForzarRestablecimientoPassword` | `Usuario` |
 | Completar un restablecimiento con código | `RestablecerPassword` | `Usuario` |
+| Publicar una receta | `PublicarReceta` | `Receta` |
+| Rechazar una receta | `RechazarReceta` | `Receta` |
+| Archivar una receta | `ArchivarReceta` | `Receta` |
+
+En las tres decisiones sobre recetas, `valorAnterior` y `valorNuevo` llevan `Estado` y `MotivoRechazo`; al rechazar, el motivo queda en `valorNuevo`, y si la receta ya había sido rechazada antes, el motivo anterior queda en `valorAnterior`. Quien decide es `usuarioActorId`. Enviar a revisión y retomar los hace el autor y no son decisiones administrativas: no dejan registro. Si dos administradores deciden a la vez sobre la misma receta, solo queda el registro de la decisión que se aplicó (la otra recibe 409).
 
 Una operación rechazada, o que no cambia nada (por ejemplo, desactivar una cuenta ya desactivada), no deja registro. Tampoco lo dejan `POST /auth/recuperar` ni `POST /auth/cambiar-password`.
 
@@ -374,7 +379,7 @@ Una operación rechazada, o que no cambia nada (por ejemplo, desactivar una cuen
 | Filtro | Valor |
 | :--- | :--- |
 | `usuarioId` | Identificador de **quien hizo** la operación |
-| `entidad` | `SolicitudPermiso`, `Documento` o `Usuario` |
+| `entidad` | `SolicitudPermiso`, `Documento`, `Usuario` o `Receta` |
 | `entidadId` | Identificador del elemento afectado |
 | `desde`, `hasta` | `yyyy-MM-dd`, en UTC; ambos días incluidos |
 

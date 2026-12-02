@@ -31,7 +31,7 @@ public class Hallazgo3RechazosEnReporteTests
         receta.Transicionar(EstadoReceta.Publicada, admin, RolUsuario.Administrador);
         contexto.AddRange(categoria, receta);
         contexto.SaveChanges();
-        var servicio = new RecetaService(contexto, new PermisoService(contexto, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System)), TimeProvider.System);
+        var servicio = new RecetaService(contexto, new PermisoService(contexto, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System)), TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System));
 
         // Actuar
         var reporte = await servicio.ReporteAprobacionPorCategoriaAsync(admin, RolUsuario.Administrador, null, null);

@@ -54,7 +54,7 @@ public class NotificacionesTests
         {
             Contexto = contexto, Admin1 = e.Admin1, Admin2 = e.Admin2, Ana = e.Ana, Beto = e.Beto,
             Notificaciones = e.Notificaciones, Permisos = permisos,
-            Recetas = new RecetaService(contexto, permisos, TimeProvider.System, e.Notificaciones)
+            Recetas = new RecetaService(contexto, permisos, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System), e.Notificaciones)
         };
     }
 

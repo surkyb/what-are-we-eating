@@ -3,9 +3,15 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { catalogosQuery, profileQuery } from "@/lib/queries";
-import { createCategoria, createIngrediente } from "@/functions/recetas.functions";
+import {
+  createCategoria,
+  createIngrediente,
+  deleteCategoria,
+  deleteIngrediente,
+} from "@/functions/recetas.functions";
 import { normalizarTexto } from "@/lib/domain";
 import { EmptyPanel, ErrorPanel, LoadingList, PageHeader } from "@/components/QueryStates";
+import { ConfirmAction } from "@/components/ConfirmAction";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -104,12 +110,26 @@ function CatalogosPage() {
     }
   }
 
+  async function borrar(accion: () => Promise<void>, exito: string) {
+    setAviso("");
+    setFormError("");
+    try {
+      await accion();
+      setAviso(exito);
+    } catch (err) {
+      // El 409 trae el motivo («está en uso») en el mensaje de la API
+      setFormError(leerError(err));
+    } finally {
+      await queryClient.invalidateQueries({ queryKey: ["catalogos"] });
+    }
+  }
+
   return (
     <>
       <PageHeader
         eyebrow="Administración"
         title="Catálogos"
-        description="Crea categorías e ingredientes para las recetas y despensas. Los elementos agregados no se pueden editar ni eliminar."
+        description="Crea categorías e ingredientes para las recetas y despensas. Los elementos agregados no se pueden editar; solo se pueden eliminar si ninguna receta ni despensa los usa."
       />
 
       {aviso && (
@@ -161,9 +181,22 @@ function CatalogosPage() {
               data.categorias.map((c) => (
                 <span
                   key={c.id}
-                  className="rounded-full border border-border bg-card px-3.5 py-1.5 text-sm font-medium text-foreground"
+                  className="inline-flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-3.5 py-1.5 text-sm font-medium text-foreground"
                 >
                   {c.nombre}
+                  <ConfirmAction
+                    label="Eliminar"
+                    warning={`¿Eliminar la categoría «${c.nombre}»? Solo se puede si no tiene recetas.`}
+                    confirmLabel="Sí, eliminar"
+                    variant="destructive"
+                    size="sm"
+                    onConfirm={() =>
+                      borrar(
+                        () => deleteCategoria({ data: { id: c.id } }),
+                        `Se eliminó la categoría «${c.nombre}».`,
+                      )
+                    }
+                  />
                 </span>
               ))
             )}
@@ -215,12 +248,25 @@ function CatalogosPage() {
               data.ingredientes.map((i) => (
                 <span
                   key={i.id}
-                  className="rounded-full border border-border bg-card px-3.5 py-1.5 text-sm text-foreground"
+                  className="inline-flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-3.5 py-1.5 text-sm text-foreground"
                 >
                   <strong className="font-medium">{i.nombre}</strong>
                   {i.unidadBase && (
                     <span className="ml-1 text-muted-foreground">({i.unidadBase})</span>
                   )}
+                  <ConfirmAction
+                    label="Eliminar"
+                    warning={`¿Eliminar el ingrediente «${i.nombre}»? Solo se puede si ninguna receta ni despensa lo usa.`}
+                    confirmLabel="Sí, eliminar"
+                    variant="destructive"
+                    size="sm"
+                    onConfirm={() =>
+                      borrar(
+                        () => deleteIngrediente({ data: { id: i.id } }),
+                        `Se eliminó el ingrediente «${i.nombre}».`,
+                      )
+                    }
+                  />
                 </span>
               ))
             )}

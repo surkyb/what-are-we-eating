@@ -68,6 +68,10 @@ public record GuardarDespensaRequest(decimal Cantidad, string? Unidad);
 
 public record SugerenciaRecetasResponse(WhatAreWeEating.Core.Interfaces.ClimaDto Clima, string Criterio, IEnumerable<RecetaResponse> Recetas);
 
+public record IngredienteFaltanteResponse(Guid IngredienteId, string Nombre, decimal Falta, string Unidad, string Motivo);
+
+public record RecetaCasiPreparableResponse(RecetaResponse Receta, IEnumerable<IngredienteFaltanteResponse> Faltantes);
+
 public record RecetaResponse(
     Guid Id, string Nombre, string? Descripcion, string Instrucciones, Guid AutorId, Guid CategoriaId,
     string Estado, string? MotivoRechazo, IEnumerable<WhatAreWeEating.Recetas.Interfaces.IngredienteRecetaDto> Ingredientes);

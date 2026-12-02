@@ -463,6 +463,58 @@ public class RecetaService : IRecetaService
         return new(ResultadoReceta.Ok, preparables);
     }
 
+    public async Task<Resultado<IReadOnlyList<RecetaCasiPreparableDto>>> ListarCasiPreparablesAsync(Guid usuarioId, CancellationToken ct = default)
+    {
+        if (!await _permisos.TienePermisoAsync(usuarioId, CatalogoPermisos.ConsultarRecetasPreparables, ct))
+        {
+            return new(ResultadoReceta.PermisoRequerido,
+                Mensaje: $"Requiere el permiso '{CatalogoPermisos.ConsultarRecetasPreparables}'. Solicítelo en POST /permisos/solicitudes.");
+        }
+
+        var despensa = await _context.DespensaIngredientes.AsNoTracking()
+            .Where(di => di.Despensa.UsuarioId == usuarioId)
+            .ToDictionaryAsync(di => di.IngredienteId, ct);
+
+        var publicadas = await _context.Recetas.AsNoTracking()
+            .Include(r => r.RecetaIngredientes).ThenInclude(ri => ri.Ingrediente)
+            .Where(r => r.Estado == EstadoReceta.Publicada)
+            .ToListAsync(ct);
+
+        var casi = new List<RecetaCasiPreparableDto>();
+        foreach (var receta in publicadas.Where(r => r.RecetaIngredientes.Count > 0))
+        {
+            var faltantes = new List<IngredienteFaltanteDto>();
+            foreach (var ri in receta.RecetaIngredientes.OrderBy(i => i.Ingrediente.Nombre))
+            {
+                if (!despensa.TryGetValue(ri.IngredienteId, out var d))
+                {
+                    faltantes.Add(new(ri.IngredienteId, ri.Ingrediente.Nombre, ri.Cantidad, ri.Unidad, MotivoFaltante.Ausente));
+                }
+                else if (!string.Equals(d.Unidad, ri.Unidad, StringComparison.OrdinalIgnoreCase))
+                {
+                    faltantes.Add(new(ri.IngredienteId, ri.Ingrediente.Nombre, ri.Cantidad, ri.Unidad, MotivoFaltante.UnidadDistinta));
+                }
+                else if (d.CantidadDisponible < ri.Cantidad)
+                {
+                    faltantes.Add(new(ri.IngredienteId, ri.Ingrediente.Nombre, ri.Cantidad - d.CantidadDisponible, ri.Unidad, MotivoFaltante.CantidadInsuficiente));
+                }
+            }
+
+            if (faltantes.Count > 0)
+            {
+                casi.Add(new(ADto(receta), faltantes));
+            }
+        }
+
+        // Menos faltantes primero; a igualdad, la que cubre mayor proporción de sus ingredientes y luego por nombre
+        IReadOnlyList<RecetaCasiPreparableDto> ordenadas = casi
+            .OrderBy(c => c.Faltantes.Count)
+            .ThenBy(c => c.Receta.Nombre, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return new(ResultadoReceta.Ok, ordenadas);
+    }
+
     // ---- 9. Reporte: tasa de aprobación por categoría (RF-REP-02) ----
 
     public async Task<ReporteAprobacionPorCategoria> ReporteAprobacionPorCategoriaAsync(

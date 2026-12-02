@@ -2,6 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { getMyProfile } from "@/functions/auth.functions";
 import {
   getDespensa,
+  listCasiPreparables,
   listCatalogos,
   listMisRecetas,
   listPreparables,
@@ -63,6 +64,13 @@ export const preparablesQuery = () =>
   queryOptions({
     queryKey: ["recetas", "preparables"],
     queryFn: () => listPreparables(),
+    staleTime: 10_000,
+  });
+
+export const casiPreparablesQuery = () =>
+  queryOptions({
+    queryKey: ["recetas", "casi-preparables"],
+    queryFn: () => listCasiPreparables(),
     staleTime: 10_000,
   });
 

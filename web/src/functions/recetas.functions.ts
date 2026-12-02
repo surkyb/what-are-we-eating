@@ -51,6 +51,21 @@ export interface SugerenciaRecetasDto {
   recetas: RecetaDto[];
 }
 
+export type MotivoFaltante = "Ausente" | "CantidadInsuficiente" | "UnidadDistinta";
+
+export interface IngredienteFaltanteDto {
+  ingredienteId: string;
+  nombre: string;
+  falta: number;
+  unidad: string;
+  motivo: MotivoFaltante;
+}
+
+export interface RecetaCasiPreparableDto {
+  receta: RecetaDto;
+  faltantes: IngredienteFaltanteDto[];
+}
+
 const PERMISO_PREPARABLES = "recetas.consultar-preparables";
 
 interface SolicitudPreparablesDto {
@@ -220,6 +235,17 @@ export async function listPreparables() {
   }
 
   return { permitido: true as const, recetas, categorias: await pedirCategorias() };
+}
+
+/** Recetas que aún no se pueden preparar, de la que menos falta a la que más; la lista la calcula el servidor. */
+export async function listCasiPreparables(): Promise<RecetaCasiPreparableDto[]> {
+  try {
+    return await pedir<RecetaCasiPreparableDto[]>("/recetas/casi-preparables");
+  } catch (error) {
+    // Sin el permiso la pantalla ya muestra la solicitud; aquí simplemente no hay sección.
+    if (error instanceof ApiError && error.status === 403) return [];
+    throw error;
+  }
 }
 
 export async function getSugerenciasClima({

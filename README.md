@@ -1073,8 +1073,11 @@ Funcionalidades separables (RF-NEG-02), cada una con su método en `IRecetaServi
 | 10 | Editar el contenido de un borrador propio | `PUT /recetas/{id}` | Estándar autor |
 | 11 | Borrar un borrador propio que nunca fue rechazado | `DELETE /recetas/{id}` | Estándar autor |
 | 12 | Quitar un ingrediente de la despensa | `DELETE /despensa/ingredientes/{id}` | Estándar |
+| 13 | Recetas casi preparables, con lo que falta de cada una | `GET /recetas/casi-preparables` | Estándar con el permiso `recetas.consultar-preparables` |
 
 Para apoyar la creación, el Administrador da de alta categorías (`POST /categorias`) e ingredientes (`POST /ingredientes`); los lista cualquiera de los dos roles (sin sesión, 401).
+
+`GET /recetas/casi-preparables` devuelve las recetas publicadas que aún no se pueden preparar, de la que menos ingredientes falta a la que más. Cada una trae `faltantes`: `nombre`, `falta` (cantidad que falta, en la unidad de la receta), `unidad` y `motivo` (`Ausente`, `CantidadInsuficiente` o `UnidadDistinta`; en este último `falta` es la cantidad completa que pide la receta, porque no se convierten unidades). Las ya preparables no aparecen y se exige el mismo permiso.
 
 La funcionalidad 9 usa Gestión de permisos: el Estándar solicita `recetas.consultar-preparables`, un Administrador lo aprueba y solo entonces puede ejecutarla. `RecetaService.ListarPreparablesAsync` consulta `IPermisoService.TienePermisoAsync` en cada llamada (RD-06). Requiere haber seguido las secciones 1 a 3: usa a Ana y a Beto (Estándar, activos) y al Administrador sembrado. Los ejemplos se pueden repetir tras la [limpieza](#limpieza-de-los-datos-de-prueba).
 

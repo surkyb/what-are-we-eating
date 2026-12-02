@@ -23,6 +23,17 @@ public sealed record FilaAprobacionCategoria(
 public sealed record ReporteAprobacionPorCategoria(
     DateOnly? Desde, DateOnly? Hasta, int Total, IReadOnlyList<FilaAprobacionCategoria> Filas);
 
+/// <summary>Por qué un ingrediente de la receta no se cubre con la despensa.</summary>
+public enum MotivoFaltante { Ausente, CantidadInsuficiente, UnidadDistinta }
+
+/// <summary>
+/// Un ingrediente que le falta al usuario. <paramref name="Falta"/> es la cantidad que falta en la unidad de la receta;
+/// con <see cref="MotivoFaltante.UnidadDistinta"/> no se puede comparar y es la cantidad completa que pide la receta.
+/// </summary>
+public sealed record IngredienteFaltanteDto(Guid IngredienteId, string Nombre, decimal Falta, string Unidad, MotivoFaltante Motivo);
+
+public sealed record RecetaCasiPreparableDto(RecetaDto Receta, IReadOnlyList<IngredienteFaltanteDto> Faltantes);
+
 public sealed record Resultado<T>(ResultadoReceta Codigo, T? Valor = default, string? Mensaje = null)
 {
     public bool Exito => Codigo == ResultadoReceta.Ok;
@@ -63,6 +74,12 @@ public interface IRecetaService
 
     // 8. Requiere el permiso concedido por Gestión de permisos (recetas.consultar-preparables)
     Task<Resultado<IReadOnlyList<RecetaDto>>> ListarPreparablesAsync(Guid usuarioId, CancellationToken ct = default);
+
+    /// <summary>
+    /// 8b. Recetas publicadas que no se pueden preparar todavía, de la que menos falta a la que más, con lo que falta de cada una.
+    /// Las ya preparables no aparecen. Mismo permiso que <see cref="ListarPreparablesAsync"/>.
+    /// </summary>
+    Task<Resultado<IReadOnlyList<RecetaCasiPreparableDto>>> ListarCasiPreparablesAsync(Guid usuarioId, CancellationToken ct = default);
 
     /// <summary>
     /// 9. Reporte del negocio (RF-REP-02): ¿qué categorías producen recetas que el Administrador aprueba y cuáles se rechazan?

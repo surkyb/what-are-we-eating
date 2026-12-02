@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Plus, RotateCcw, Send } from "lucide-react";
+import { Copy, Pencil, Plus, RotateCcw, Send } from "lucide-react";
 import { misRecetasQuery, profileQuery } from "@/lib/queries";
-import { transitionReceta, type RecetaDto } from "@/functions/recetas.functions";
+import { deleteReceta, transitionReceta, type RecetaDto } from "@/functions/recetas.functions";
+import { ConfirmAction } from "@/components/ConfirmAction";
 import { EmptyPanel, ErrorPanel, LoadingList, PageHeader } from "@/components/QueryStates";
 import { RecipeContentBlock } from "@/components/RecipeGrid";
 import { EstadoRecetaPill } from "@/components/StatusPill";
@@ -73,12 +74,28 @@ function MisRecetasPage() {
     }
   }
 
+  async function borrar(receta: RecetaDto) {
+    setAviso("");
+    setAccionError("");
+    setProcesandoId(receta.id);
+    try {
+      await deleteReceta({ data: { recetaId: receta.id } });
+      await queryClient.invalidateQueries({ queryKey: ["recetas"] });
+      setAviso(`«${receta.nombre}» se borró.`);
+    } catch (err) {
+      setAccionError(leerError(err));
+      void refetch();
+    } finally {
+      setProcesandoId(null);
+    }
+  }
+
   return (
     <>
       <PageHeader
         eyebrow="Autoría"
         title="Mis recetas"
-        description="Sigue el ciclo editorial de tus recetas. Una receta guardada no se puede editar ni borrar; para corregirla, cópiala como receta nueva."
+        description="Sigue el ciclo editorial de tus recetas. Mientras una receta sea un borrador puedes editarla; si nunca fue rechazada, también borrarla. Las demás se corrigen copiándolas como receta nueva."
         action={
           <Button asChild>
             <Link to="/recetas/nueva" search={{ copiar: undefined }}>
@@ -191,6 +208,14 @@ function MisRecetasPage() {
                       Enviar a revisión
                     </Button>
                   )}
+                  {receta.estado === "Borrador" && (
+                    <Button asChild variant="glass">
+                      <Link to="/recetas/nueva" search={{ editar: receta.id }}>
+                        <Pencil className="size-4" aria-hidden="true" />
+                        Editar
+                      </Link>
+                    </Button>
+                  )}
                   {receta.estado === "Rechazada" && (
                     <Button
                       type="button"
@@ -209,6 +234,16 @@ function MisRecetasPage() {
                       Copiar como receta nueva
                     </Link>
                   </Button>
+                  {receta.estado === "Borrador" && !receta.motivoRechazo && (
+                    <ConfirmAction
+                      label="Borrar"
+                      variant="destructive"
+                      disabled={busy}
+                      warning={`¿Borrar «${receta.nombre}»? No se puede deshacer.`}
+                      confirmLabel="Sí, borrar"
+                      onConfirm={() => borrar(receta)}
+                    />
+                  )}
                 </div>
               </li>
             );

@@ -40,6 +40,10 @@ public interface IRecetaService
     // 1. Crear (nace en Borrador)
     Task<Resultado<RecetaDto>> CrearAsync(Guid autorId, RecetaNueva nueva, CancellationToken ct = default);
 
+    // Editar y borrar un Borrador propio (las reglas viven en Receta.PuedeEditar y Receta.PuedeBorrar)
+    Task<Resultado<RecetaDto>> EditarAsync(Guid actorId, Guid recetaId, RecetaNueva cambios, CancellationToken ct = default);
+    Task<Resultado<RecetaDto>> BorrarAsync(Guid actorId, Guid recetaId, CancellationToken ct = default);
+
     // 2 a 5. Transiciones de la máquina de estados
     Task<Resultado<RecetaDto>> EnviarARevisionAsync(Guid actorId, RolUsuario rol, Guid recetaId, CancellationToken ct = default);
     Task<Resultado<RecetaDto>> PublicarAsync(Guid actorId, RolUsuario rol, Guid recetaId, CancellationToken ct = default);
@@ -55,6 +59,7 @@ public interface IRecetaService
     // 7. Despensa del usuario
     Task<Resultado<DespensaItemDto>> GuardarEnDespensaAsync(Guid usuarioId, Guid ingredienteId, decimal cantidad, string? unidad, CancellationToken ct = default);
     Task<IReadOnlyList<DespensaItemDto>> ListarDespensaAsync(Guid usuarioId, CancellationToken ct = default);
+    Task<Resultado<DespensaItemDto>> QuitarDeDespensaAsync(Guid usuarioId, Guid ingredienteId, CancellationToken ct = default);
 
     // 8. Requiere el permiso concedido por Gestión de permisos (recetas.consultar-preparables)
     Task<Resultado<IReadOnlyList<RecetaDto>>> ListarPreparablesAsync(Guid usuarioId, CancellationToken ct = default);

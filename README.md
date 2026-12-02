@@ -1057,6 +1057,9 @@ Funcionalidades separables (RF-NEG-02), cada una con su método en `IRecetaServi
 | 7 | Consultar por estado | `GET /recetas/publicadas`, `/en-revision`, `/mias` | Estándar y Administrador / Administrador / Estándar |
 | 8 | Guardar y ver la despensa | `PUT /despensa/ingredientes/{id}`, `GET /despensa` | Estándar |
 | 9 | Recetas que se pueden preparar con la despensa | `GET /recetas/preparables` | Estándar con el permiso `recetas.consultar-preparables` |
+| 10 | Editar el contenido de un borrador propio | `PUT /recetas/{id}` | Estándar autor |
+| 11 | Borrar un borrador propio que nunca fue rechazado | `DELETE /recetas/{id}` | Estándar autor |
+| 12 | Quitar un ingrediente de la despensa | `DELETE /despensa/ingredientes/{id}` | Estándar |
 
 Para apoyar la creación, el Administrador da de alta categorías (`POST /categorias`) e ingredientes (`POST /ingredientes`); los lista cualquiera de los dos roles (sin sesión, 401).
 
@@ -1159,6 +1162,58 @@ Sql "SELECT Nombre, Estado, MotivoRechazo FROM Recetas WHERE Nombre LIKE 'Prueba
 ```
 
 Tras detener y volver a lanzar la API, `Llamar Get '/recetas/mias' $null $ta` (con un token nuevo) sigue mostrando las dos recetas y sus estados.
+
+#### Editar y borrar recetas, quitar de la despensa (funcionalidades 10 a 12)
+
+Reglas (viven en `Receta.PuedeEditar` y `Receta.PuedeBorrar`, no en los endpoints):
+
+| Operación | Quién | Cuándo | Si no se cumple |
+| :--- | :--- | :--- | :--- |
+| `PUT /recetas/{id}` (reemplaza nombre, descripción, instrucciones, categoría e ingredientes con las mismas validaciones que crear) | Solo el autor | Solo en `Borrador` (una rechazada se retoma primero) | 403 no es el autor · 404 no existe · 409 no está en `Borrador` · 400 datos inválidos |
+| `DELETE /recetas/{id}` (204 sin cuerpo) | Solo el autor | Solo en `Borrador` **que nunca fue rechazada** | 403 · 404 · 409 (otro estado, o ya tuvo un rechazo) |
+| `DELETE /despensa/ingredientes/{id}` (204 sin cuerpo) | Solo el dueño de esa despensa | Con cualquier cantidad, incluso agotado | 404 si ese ingrediente no está en **su** despensa (el id de otro usuario no encuentra nada) |
+
+Una receta con motivo de rechazo no se borra porque el reporte de aprobación cuenta ese rechazo (RF-REP-02): borrarla borraría la decisión. Las demás se corrigen editando el borrador o copiándolas como receta nueva. Si dos peticiones chocan (por ejemplo, editar o borrar a la vez que se envía a revisión), gana una y la otra recibe 409 o 404, sin errores 500 ni cambios a medias; `Recetas.MotivoRechazo` es un token de concurrencia además de `Estado` porque, tras enviar, rechazar y retomar, el estado vuelve a `Borrador` y solo el motivo delata el cambio.
+
+Para provocarlo, con Ana y Beto de las secciones anteriores y `$ta`, `$tb`, `$a`, `$cat`, `$harina` ya definidos (en la sección 7):
+
+```powershell
+$cuerpo = @{ nombre = 'Prueba Pan'; instrucciones = 'Hornear.'; categoriaId = $cat; ingredientes = @(@{ ingredienteId = $harina; cantidad = 100; unidad = 'g' }) }
+$idPan = ((Llamar Post '/recetas' $cuerpo $ta).Substring(4) | ConvertFrom-Json).id
+
+# Editar: 200 con el contenido nuevo. Beto (no es el autor): 403. El Administrador (rol): 403. Inexistente: 404
+$cuerpo.nombre = 'Prueba Pan integral'; $cuerpo.ingredientes[0].cantidad = 250
+Llamar Put "/recetas/$idPan" $cuerpo $ta
+Llamar Put "/recetas/$idPan" $cuerpo $tb
+Llamar Put "/recetas/$idPan" $cuerpo $a
+Llamar Put "/recetas/$([guid]::NewGuid())" $cuerpo $ta
+# Nombre de 201 caracteres: 400 (no 500)
+$largo = $cuerpo.Clone(); $largo.nombre = 'a' * 201
+Llamar Put "/recetas/$idPan" $largo $ta
+
+# Borrar: Beto 403; el autor 204; otra vez 404
+Llamar Delete "/recetas/$idPan" $null $tb
+Llamar Delete "/recetas/$idPan" $null $ta
+Llamar Delete "/recetas/$idPan" $null $ta
+
+# Fuera de Borrador no se edita ni se borra: 409. Rechazada y retomada se edita (200) pero no se borra (409)
+$idRev = ((Llamar Post '/recetas' $cuerpo $ta).Substring(4) | ConvertFrom-Json).id
+Llamar Post "/recetas/$idRev/enviar-a-revision" $null $ta | Out-Null
+Llamar Put "/recetas/$idRev" $cuerpo $ta
+Llamar Delete "/recetas/$idRev" $null $ta
+Llamar Post "/recetas/$idRev/rechazar" @{ motivo = 'falta sal' } $a | Out-Null
+Llamar Post "/recetas/$idRev/retomar" $null $ta | Out-Null
+Llamar Put "/recetas/$idRev" $cuerpo $ta
+Llamar Delete "/recetas/$idRev" $null $ta
+
+# Despensa: Beto la tiene (sección anterior). Ana no: 404. Beto quita su harina: 204; otra vez: 404
+Llamar Delete "/despensa/ingredientes/$harina" $null $ta
+Llamar Delete "/despensa/ingredientes/$harina" $null $tb
+Llamar Delete "/despensa/ingredientes/$harina" $null $tb
+Llamar Get '/despensa' $null $tb
+```
+
+En la web: «Mis recetas» muestra **Editar** y **Borrar** (con confirmación) en los borradores, y **Borrar** solo si nunca fueron rechazados; «Mi despensa» muestra **Quitar** en cada ingrediente. Pruebas: `dotnet test WhatAreWeEating.slnx --filter "FullyQualifiedName~RecetaEditarBorrar|FullyQualifiedName~DespensaQuitar"` y `npm test` en `web/`.
 
 ### 8. Gestión de permisos
 

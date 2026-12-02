@@ -43,12 +43,28 @@ public static class RecetasEndpoints
         {
             if (!user.TryGetUsuarioId(out var autorId)) return Results.Unauthorized();
 
-            var nueva = new RecetaNueva(request.Nombre, request.Descripcion, request.Instrucciones, request.CategoriaId,
-                // Un elemento nulo del JSON llega como nulo al servicio, que lo rechaza
-                request.Ingredientes?.Select(i => i is null ? null : new IngredienteNuevo(i.IngredienteId, i.Cantidad, i.Unidad)).ToList());
-            var r = await recetas.CrearAsync(autorId, nueva, ct);
+            var r = await recetas.CrearAsync(autorId, ANueva(request), ct);
             return r.Exito ? Results.Created($"/recetas/{r.Valor!.Id}", ToResponse(r.Valor)) : ToError(r.Codigo, r.Mensaje);
         }).RequiereOperacion(PoliciesCatalogo.Operaciones.CrearReceta).WithName("CrearReceta");
+
+        // Editar el contenido de un Borrador propio (reemplaza nombre, descripción, instrucciones, categoría e ingredientes)
+        grupo.MapPut("/{id:guid}", async (
+            Guid id, CrearRecetaRequest request, ClaimsPrincipal user, IRecetaService recetas, CancellationToken ct) =>
+        {
+            if (!user.TryGetUsuarioId(out var actorId)) return Results.Unauthorized();
+
+            var r = await recetas.EditarAsync(actorId, id, ANueva(request), ct);
+            return r.Exito ? Results.Ok(ToResponse(r.Valor!)) : ToError(r.Codigo, r.Mensaje);
+        }).RequiereOperacion(PoliciesCatalogo.Operaciones.EditarReceta).WithName("EditarReceta");
+
+        // Borrar un Borrador propio que nunca fue rechazado
+        grupo.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal user, IRecetaService recetas, CancellationToken ct) =>
+        {
+            if (!user.TryGetUsuarioId(out var actorId)) return Results.Unauthorized();
+
+            var r = await recetas.BorrarAsync(actorId, id, ct);
+            return r.Exito ? Results.NoContent() : ToError(r.Codigo, r.Mensaje);
+        }).RequiereOperacion(PoliciesCatalogo.Operaciones.BorrarReceta).WithName("BorrarReceta");
 
         // 2 a 5. Transiciones
         MapTransicion(grupo, "/{id:guid}/enviar-a-revision", PoliciesCatalogo.Operaciones.EnviarRecetaARevision,
@@ -124,6 +140,15 @@ public static class RecetasEndpoints
             return r.Exito ? Results.Ok(r.Valor) : ToError(r.Codigo, r.Mensaje);
         }).RequiereOperacion(PoliciesCatalogo.Operaciones.GuardarEnDespensa).WithName("GuardarEnDespensa");
 
+        despensa.MapDelete("/ingredientes/{ingredienteId:guid}", async (
+            Guid ingredienteId, ClaimsPrincipal user, IRecetaService recetas, CancellationToken ct) =>
+        {
+            if (!user.TryGetUsuarioId(out var usuarioId)) return Results.Unauthorized();
+
+            var r = await recetas.QuitarDeDespensaAsync(usuarioId, ingredienteId, ct);
+            return r.Exito ? Results.NoContent() : ToError(r.Codigo, r.Mensaje);
+        }).RequiereOperacion(PoliciesCatalogo.Operaciones.QuitarDeDespensa).WithName("QuitarDeDespensa");
+
         despensa.MapGet("/", async (ClaimsPrincipal user, IRecetaService recetas, CancellationToken ct) =>
         {
             if (!user.TryGetUsuarioId(out var usuarioId)) return Results.Unauthorized();
@@ -143,6 +168,11 @@ public static class RecetasEndpoints
             var r = await accion(recetas, actorId, rol, id, ct);
             return r.Exito ? Results.Ok(ToResponse(r.Valor!)) : ToError(r.Codigo, r.Mensaje);
         }).RequiereOperacion(operacion).WithName(nombre);
+
+    private static RecetaNueva ANueva(CrearRecetaRequest request) => new(
+        request.Nombre, request.Descripcion, request.Instrucciones, request.CategoriaId,
+        // Un elemento nulo del JSON llega como nulo al servicio, que lo rechaza
+        request.Ingredientes?.Select(i => i is null ? null : new IngredienteNuevo(i.IngredienteId, i.Cantidad, i.Unidad)).ToList());
 
     private static RecetaResponse ToResponse(RecetaDto r) => new(
         r.Id, r.Nombre, r.Descripcion, r.Instrucciones, r.AutorId, r.CategoriaId, r.Estado.ToString(), r.MotivoRechazo, r.Ingredientes);

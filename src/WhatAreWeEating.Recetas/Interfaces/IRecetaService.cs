@@ -48,6 +48,17 @@ public interface IRecetaService
     Task<IReadOnlyList<ElementoCatalogoDto>> ListarCategoriasAsync(CancellationToken ct = default);
     Task<IReadOnlyList<ElementoCatalogoDto>> ListarIngredientesAsync(CancellationToken ct = default);
 
+    /// <summary>
+    /// Borra una categoría sin recetas. Inexistente: NoEncontrada; con recetas (también si una se crea al mismo tiempo): EnUso.
+    /// </summary>
+    Task<Resultado<ElementoCatalogoDto>> BorrarCategoriaAsync(Guid categoriaId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Borra un ingrediente que no está en ninguna receta ni despensa. Inexistente: NoEncontrada; en uso
+    /// (también si una receta o despensa lo toma al mismo tiempo): EnUso.
+    /// </summary>
+    Task<Resultado<ElementoCatalogoDto>> BorrarIngredienteAsync(Guid ingredienteId, CancellationToken ct = default);
+
     // 1. Crear (nace en Borrador)
     Task<Resultado<RecetaDto>> CrearAsync(Guid autorId, RecetaNueva nueva, CancellationToken ct = default);
 

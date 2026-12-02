@@ -69,6 +69,114 @@ public class RecetaService : IRecetaService
         => await _context.Ingredientes.AsNoTracking().OrderBy(i => i.Nombre)
             .Select(i => new ElementoCatalogoDto(i.Id, i.Nombre, i.UnidadBase)).ToListAsync(ct);
 
+    // ---- Borrar de los catálogos ----
+
+    public async Task<Resultado<ElementoCatalogoDto>> BorrarCategoriaAsync(Guid categoriaId, CancellationToken ct = default)
+    {
+        var categoria = await _context.Categorias.FirstOrDefaultAsync(c => c.Id == categoriaId, ct);
+        if (categoria is null)
+        {
+            return new(ResultadoReceta.NoEncontrada, Mensaje: "La categoría no existe.");
+        }
+
+        const string enUso = "No se puede borrar la categoría porque tiene recetas asociadas.";
+        if (await CategoriaEnUsoAsync(categoriaId, ct))
+        {
+            return new(ResultadoReceta.EnUso, Mensaje: enUso);
+        }
+
+        var dto = new ElementoCatalogoDto(categoria.Id, categoria.Nombre);
+        _context.Categorias.Remove(categoria);
+
+        return await GuardarBorradoAsync(dto, async () => await CategoriaEnUsoAsync(categoriaId, ct), enUso,
+            async () => await _context.Categorias.AsNoTracking().AnyAsync(c => c.Id == categoriaId, ct),
+            "La categoría no existe.", ct);
+    }
+
+    public async Task<Resultado<ElementoCatalogoDto>> BorrarIngredienteAsync(Guid ingredienteId, CancellationToken ct = default)
+    {
+        var ingrediente = await _context.Ingredientes.FirstOrDefaultAsync(i => i.Id == ingredienteId, ct);
+        if (ingrediente is null)
+        {
+            return new(ResultadoReceta.NoEncontrada, Mensaje: "El ingrediente no existe.");
+        }
+
+        const string enUso = "No se puede borrar el ingrediente porque está en recetas o en la despensa de algún usuario.";
+        if (await IngredienteEnUsoAsync(ingredienteId, ct))
+        {
+            return new(ResultadoReceta.EnUso, Mensaje: enUso);
+        }
+
+        var dto = new ElementoCatalogoDto(ingrediente.Id, ingrediente.Nombre, ingrediente.UnidadBase);
+        _context.Ingredientes.Remove(ingrediente);
+
+        return await GuardarBorradoAsync(dto, async () => await IngredienteEnUsoAsync(ingredienteId, ct), enUso,
+            async () => await _context.Ingredientes.AsNoTracking().AnyAsync(i => i.Id == ingredienteId, ct),
+            "El ingrediente no existe.", ct);
+    }
+
+    private Task<bool> CategoriaEnUsoAsync(Guid categoriaId, CancellationToken ct)
+        => _context.Recetas.AsNoTracking().AnyAsync(r => r.CategoriaId == categoriaId, ct);
+
+    private async Task<bool> IngredienteEnUsoAsync(Guid ingredienteId, CancellationToken ct)
+        => await _context.RecetaIngredientes.AsNoTracking().AnyAsync(ri => ri.IngredienteId == ingredienteId, ct)
+           || await _context.DespensaIngredientes.AsNoTracking().AnyAsync(di => di.IngredienteId == ingredienteId, ct);
+
+    /// <summary>
+    /// Guarda el borrado ya preparado. Si otra petición tomó el elemento entre la comprobación y el guardado, la base lo
+    /// rechaza por la clave foránea (Restrict): se traduce a "en uso". Si otra lo borró primero, a "no existe".
+    /// Cualquier otro fallo se propaga.
+    /// </summary>
+    private async Task<Resultado<ElementoCatalogoDto>> GuardarBorradoAsync(
+        ElementoCatalogoDto dto, Func<Task<bool>> sigueEnUso, string mensajeEnUso,
+        Func<Task<bool>> sigueExistiendo, string mensajeNoExiste, CancellationToken ct)
+    {
+        try
+        {
+            await _context.SaveChangesAsync(ct);
+            return new(ResultadoReceta.Ok, dto);
+        }
+        catch (DbUpdateException) // incluye DbUpdateConcurrencyException (la fila ya no estaba)
+        {
+            // Se descartan los cambios pendientes (el borrado) antes de consultar de nuevo
+            _context.ChangeTracker.Clear();
+            if (!await sigueExistiendo())
+            {
+                return new(ResultadoReceta.NoEncontrada, Mensaje: mensajeNoExiste);
+            }
+
+            if (await sigueEnUso())
+            {
+                return new(ResultadoReceta.EnUso, Mensaje: mensajeEnUso);
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Tras un fallo al guardar una receta o una despensa: ¿la categoría o algún ingrediente que referencia se borró
+    /// justo antes de guardar? Entonces no es un error del servidor, sino un dato que ya no existe.
+    /// </summary>
+    private async Task<bool> CatalogoBorradoAsync(Guid? categoriaId, IEnumerable<Guid> ingredienteIds, CancellationToken ct)
+    {
+        _context.ChangeTracker.Clear();
+        if (categoriaId is { } c && !await _context.Categorias.AsNoTracking().AnyAsync(x => x.Id == c, ct))
+        {
+            return true;
+        }
+
+        foreach (var id in ingredienteIds)
+        {
+            if (!await _context.Ingredientes.AsNoTracking().AnyAsync(x => x.Id == id, ct))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // ---- 1. Crear ----
 
     public async Task<Resultado<RecetaDto>> CrearAsync(Guid autorId, RecetaNueva nueva, CancellationToken ct = default)
@@ -100,7 +208,21 @@ public class RecetaService : IRecetaService
         }
 
         _context.Recetas.Add(receta);
-        await _context.SaveChangesAsync(ct);
+        try
+        {
+            await _context.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Un Administrador pudo borrar la categoría o un ingrediente entre la validación y el guardado
+            if (!await CatalogoBorradoAsync(nueva.CategoriaId, contenido.Lineas.Select(l => l.IngredienteId), ct))
+            {
+                throw;
+            }
+
+            return Invalido<RecetaDto>("La categoría o un ingrediente indicado ya no existe.");
+        }
+
         return await CargarDtoAsync(receta.Id, ct);
     }
 
@@ -215,6 +337,15 @@ public class RecetaService : IRecetaService
         catch (DbUpdateConcurrencyException)
         {
             return await PerdioLaCarreraAsync(recetaId, "editar", ct);
+        }
+        catch (DbUpdateException)
+        {
+            if (!await CatalogoBorradoAsync(cambios.CategoriaId, contenido.Lineas.Select(l => l.IngredienteId), ct))
+            {
+                throw;
+            }
+
+            return Invalido<RecetaDto>("La categoría o un ingrediente indicado ya no existe.");
         }
 
         return await CargarDtoAsync(receta.Id, ct);
@@ -380,7 +511,14 @@ public class RecetaService : IRecetaService
         catch (DbUpdateException)
         {
             // El índice único de la despensa y la clave de sus ingredientes rechazan la segunda de dos altas
-            // simultáneas. Solo es ese caso si la fila que íbamos a crear ya existe; cualquier otro fallo se propaga
+            // simultáneas. Solo es ese caso si la fila que íbamos a crear ya existe; cualquier otro fallo se propaga.
+            // Si un Administrador borró el ingrediente justo antes de guardar, es un dato que ya no existe, no un 500
+            var ingredienteBorrado = await CatalogoBorradoAsync(null, [ingredienteId], ct);
+            if (ingredienteBorrado)
+            {
+                return Invalido<DespensaItemDto>("El ingrediente ya no existe.");
+            }
+
             var ganoOtra =
                 (despensaNueva && await _context.Despensas.AsNoTracking()
                     .AnyAsync(d => d.UsuarioId == usuarioId, ct))

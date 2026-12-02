@@ -119,6 +119,16 @@ export async function createIngrediente({
   });
 }
 
+/** Solo el Administrador; la API responde 409 con el motivo si la categoría tiene recetas. */
+export async function deleteCategoria({ data }: { data: { id: string } }): Promise<void> {
+  await pedir<void>(`/categorias/${encodeURIComponent(data.id)}`, { metodo: "DELETE" });
+}
+
+/** Solo el Administrador; la API responde 409 con el motivo si está en recetas o despensas. */
+export async function deleteIngrediente({ data }: { data: { id: string } }): Promise<void> {
+  await pedir<void>(`/ingredientes/${encodeURIComponent(data.id)}`, { metodo: "DELETE" });
+}
+
 export async function listRecetasPublicadas() {
   return recetasConCategorias("/recetas/publicadas");
 }

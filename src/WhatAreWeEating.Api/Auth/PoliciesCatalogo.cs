@@ -37,6 +37,8 @@ public static class PoliciesCatalogo
         // Módulo de recetas: altas de catálogo y decisiones de revisión, solo Administrador; autoría y despensa, solo Estándar; consultas de catálogo y de publicadas, ambos roles
         public const string CrearCategoria = "recetas.categorias.crear";
         public const string CrearIngrediente = "recetas.ingredientes.crear";
+        public const string BorrarCategoria = "recetas.categorias.borrar";
+        public const string BorrarIngrediente = "recetas.ingredientes.borrar";
         public const string ListarCategorias = "recetas.categorias.listar";
         public const string ListarIngredientes = "recetas.ingredientes.listar";
         public const string CrearReceta = "recetas.crear";
@@ -110,6 +112,8 @@ public static class PoliciesCatalogo
 
         [Operaciones.CrearCategoria] = SoloAdministrador,
         [Operaciones.CrearIngrediente] = SoloAdministrador,
+        [Operaciones.BorrarCategoria] = SoloAdministrador,
+        [Operaciones.BorrarIngrediente] = SoloAdministrador,
         [Operaciones.ListarCategorias] = Ambos,
         [Operaciones.ListarIngredientes] = Ambos,
         [Operaciones.CrearReceta] = SoloEstandar,

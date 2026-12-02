@@ -28,7 +28,7 @@ public class DespensaSimultaneaTests
         => new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(nombreBase).AddInterceptors(interceptores).Options);
 
     private static RecetaService NuevoServicio(AppDbContext contexto)
-        => new(contexto, new PermisoService(contexto, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System)));
+        => new(contexto, new PermisoService(contexto, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System)), TimeProvider.System);
 
     private static async Task<Guid> CrearIngredienteAsync(string nombreBase, string nombre)
     {

@@ -16,13 +16,10 @@ public class Notificacion
     public DateTime? FechaLectura { get; set; }
 }
 
-/// <summary>Tipos de notificación que emite el sistema.</summary>
+/// <summary>Tipos de notificación que emite el Core. Cada módulo de negocio declara los suyos.</summary>
 public static class TiposNotificacion
 {
     public const string SolicitudPermisoCreada = "SolicitudPermisoCreada";
     public const string SolicitudPermisoAprobada = "SolicitudPermisoAprobada";
     public const string SolicitudPermisoRechazada = "SolicitudPermisoRechazada";
-    public const string RecetaEnRevision = "RecetaEnRevision";
-    public const string RecetaPublicada = "RecetaPublicada";
-    public const string RecetaRechazada = "RecetaRechazada";
 }

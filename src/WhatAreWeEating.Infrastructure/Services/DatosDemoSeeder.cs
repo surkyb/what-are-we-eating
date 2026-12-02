@@ -22,11 +22,13 @@ public class DatosDemoSeeder
 
     private readonly AppDbContext _context;
     private readonly IPasswordHasher _passwordHasher;
+    private readonly TimeProvider _reloj;
 
-    public DatosDemoSeeder(AppDbContext context, IPasswordHasher passwordHasher)
+    public DatosDemoSeeder(AppDbContext context, IPasswordHasher passwordHasher, TimeProvider reloj)
     {
         _context = context;
         _passwordHasher = passwordHasher;
+        _reloj = reloj;
     }
 
     public async Task<string> SembrarAsync(bool activado, CancellationToken ct = default)
@@ -42,6 +44,8 @@ public class DatosDemoSeeder
             return "Siembra: la base ya tiene datos; no se agregaron los de demostración.";
         }
 
+        var ahora = _reloj.GetUtcNow().UtcDateTime;
+
         // El autor no puede iniciar sesión: está inactivo y su contraseña es un valor aleatorio que no se guarda
         _context.Usuarios.Add(new Usuario
         {
@@ -51,7 +55,7 @@ public class DatosDemoSeeder
             PasswordHash = _passwordHasher.HashPassword(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))),
             Activo = false,
             Rol = RolUsuario.Estandar,
-            FechaCreacion = DateTime.UtcNow
+            FechaCreacion = ahora
         });
 
         var categorias = DatosDemo.Categorias
@@ -63,7 +67,7 @@ public class DatosDemoSeeder
 
         foreach (var plato in DatosDemo.Platos)
         {
-            _context.Recetas.Add(CrearPublicada(plato, categorias, ingredientes));
+            _context.Recetas.Add(CrearPublicada(plato, categorias, ingredientes, ahora));
         }
 
         try
@@ -89,7 +93,7 @@ public class DatosDemoSeeder
         => _context.Usuarios.AsNoTracking().AnyAsync(u => u.Id == AutorId, ct);
 
     private static Receta CrearPublicada(
-        DatosDemo.Plato plato, Dictionary<string, Categoria> categorias, Dictionary<string, Ingrediente> ingredientes)
+        DatosDemo.Plato plato, Dictionary<string, Categoria> categorias, Dictionary<string, Ingrediente> ingredientes, DateTime ahora)
     {
         var receta = new Receta
         {
@@ -98,7 +102,8 @@ public class DatosDemoSeeder
             Descripcion = plato.Descripcion,
             Instrucciones = plato.Instrucciones,
             AutorId = AutorId,
-            CategoriaId = categorias[plato.Categoria].Id
+            CategoriaId = categorias[plato.Categoria].Id,
+            FechaCreacion = ahora
         };
 
         foreach (var linea in plato.Ingredientes)

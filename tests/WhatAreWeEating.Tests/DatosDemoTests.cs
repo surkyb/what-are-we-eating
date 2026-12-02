@@ -19,7 +19,7 @@ public class DatosDemoTests
     private static AppDbContext NuevoContexto(string nombreBase, params IInterceptor[] interceptores)
         => new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(nombreBase).AddInterceptors(interceptores).Options);
 
-    private static DatosDemoSeeder NuevoSeeder(AppDbContext contexto) => new(contexto, new PasswordHasher());
+    private static DatosDemoSeeder NuevoSeeder(AppDbContext contexto) => new(contexto, new PasswordHasher(), TimeProvider.System);
 
     private static async Task<AppDbContext> BaseConDemoAsync()
     {
@@ -41,6 +41,29 @@ public class DatosDemoTests
         var recetas = await contexto.Recetas.Include(r => r.RecetaIngredientes).ToListAsync();
         Assert.True(recetas.Count >= 6
             && recetas.All(r => r.Estado == EstadoReceta.Publicada && r.RecetaIngredientes.Count > 0));
+    }
+
+    private sealed class RelojFijo(DateTimeOffset ahora) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => ahora;
+    }
+
+    [Fact]
+    public async Task Sembrar_FijaLaFechaDeCreacionDeRecetasYAutorConElRelojDelSistema()
+    {
+        // Preparar
+        var instante = new DateTimeOffset(2026, 12, 1, 15, 30, 0, TimeSpan.Zero);
+        var contexto = NuevoContexto(Guid.NewGuid().ToString());
+        var seeder = new DatosDemoSeeder(contexto, new PasswordHasher(), new RelojFijo(instante));
+
+        // Actuar
+        await seeder.SembrarAsync(activado: true);
+
+        // Verificar
+        var fechas = await contexto.Recetas.Select(r => r.FechaCreacion).Distinct().ToListAsync();
+        var autor = await contexto.Usuarios.SingleAsync();
+        Assert.Equal([instante.UtcDateTime], fechas);
+        Assert.Equal(instante.UtcDateTime, autor.FechaCreacion);
     }
 
     [Fact]

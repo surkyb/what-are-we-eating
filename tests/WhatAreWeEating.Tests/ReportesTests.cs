@@ -151,7 +151,7 @@ public class ReportesTests
             R(Beto, postres, EstadoReceta.EnRevision, new DateTime(2026, 11, 9)));
         c.SaveChanges();
 
-        return (new RecetaService(c, new PermisoService(c, TimeProvider.System, new AuditoriaService(c, TimeProvider.System))), sopas.Id, postres.Id);
+        return (new RecetaService(c, new PermisoService(c, TimeProvider.System, new AuditoriaService(c, TimeProvider.System)), TimeProvider.System), sopas.Id, postres.Id);
     }
 
     // RF-REP-02, RF-REP-03
@@ -192,7 +192,7 @@ public class ReportesTests
         }
 
         contexto.SaveChanges();
-        var servicio = new RecetaService(contexto, new PermisoService(contexto, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System)));
+        var servicio = new RecetaService(contexto, new PermisoService(contexto, TimeProvider.System, new AuditoriaService(contexto, TimeProvider.System)), TimeProvider.System);
 
         // Actuar
         var reporte = await servicio.ReporteAprobacionPorCategoriaAsync(Admin, RolUsuario.Administrador, null, null);

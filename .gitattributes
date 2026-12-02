@@ -1,0 +1,3 @@
+# El front se descarga siempre con finales de línea LF: Prettier los exige y, sin esto,
+# `npm run lint` falla en Windows cuando Git tiene core.autocrlf=true.
+web/** text=auto eol=lf

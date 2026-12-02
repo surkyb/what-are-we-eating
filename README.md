@@ -66,7 +66,7 @@ Una instalación nueva empieza sin categorías, ingredientes ni recetas.
 - Pasar la variable a `false` después no borra lo ya cargado.
 - Las comprobaciones detalladas de más abajo suponen una base **sin** estos datos.
 
-1. En **http://localhost:3000** entra con el Administrador de ejemplo y, abre **Catálogos** (está en el menú **Más**, o en el botón ☰ si la ventana es angosta) y crea al menos una categoría y un ingrediente.
+1. En **http://localhost:3000** entra con el Administrador de ejemplo, abre **Catálogos** (está en el menú **Más**, o en el botón ☰ si la ventana es angosta) y crea al menos una categoría y un ingrediente.
 2. Cierra la sesión y crea una cuenta en **Crear una cuenta** (nace con rol Estándar).
 3. Para activarla sin un servidor de correo, lee el correo de la cola (cambia la dirección por la que registraste):
    ```bash
@@ -378,7 +378,20 @@ Una operación rechazada, o que no cambia nada (por ejemplo, desactivar una cuen
 | `entidadId` | Identificador del elemento afectado |
 | `desde`, `hasta` | `yyyy-MM-dd`, en UTC; ambos días incluidos |
 
-Un filtro inválido responde 400 con un mensaje. La API no tiene ninguna ruta para crear, modificar ni borrar registros, y la aplicación rechaza modificarlos o borrarlos desde su acceso a datos. Esa protección es de la aplicación: quien tenga acceso directo a SQL Server puede alterar la tabla.
+Un filtro inválido responde 400 con un mensaje. La API no tiene ninguna ruta para crear, modificar ni borrar registros, y la aplicación rechaza modificarlos o borrarlos desde su acceso a datos. Además, la propia base lo impide (ver [Protección del historial en la base de datos](#protección-del-historial-en-la-base-de-datos)). Quien tenga acceso de administración a SQL Server todavía puede quitar esa protección o vaciar la tabla con `TRUNCATE`.
+
+### Protección del historial en la base de datos
+
+La migración `AuditoriaSoloInsercion` crea en SQL Server el disparador `TR_RegistrosAuditoria_SoloInsercion` sobre `RegistrosAuditoria`. Rechaza todo `UPDATE` y todo `DELETE`, también los que llegan por `ExecuteUpdate`, `ExecuteDelete` o SQL directo con la conexión de la aplicación (`AppDbContext` solo detiene los cambios hechos con `SaveChanges`). Las altas no se afectan. La tabla no tiene llaves foráneas, así que ningún borrado en cascada pasa por el disparador. No cubre `TRUNCATE TABLE` ni a quien pueda ejecutar `DROP TRIGGER`.
+
+Para provocarlo, con el contenedor levantado y al menos un registro en el historial (después de ejecutar el bloque de la sección siguiente):
+
+```powershell
+docker compose exec db sqlcmd -C -d WhatAreWeEating -Q "UPDATE RegistrosAuditoria SET Accion = Accion"
+docker compose exec db sqlcmd -C -d WhatAreWeEating -Q "DELETE FROM RegistrosAuditoria"
+```
+
+Las dos terminan con el error `El historial de auditoría no se puede modificar ni eliminar.` y la tabla queda intacta. La orden `sqlcmd` ya lleva el usuario y la contraseña por las variables que define `docker-compose.yml`.
 
 ### Provocar cada evento y consultarlo
 
@@ -915,6 +928,9 @@ Llamar Post '/auth/recuperar' @{ correo = 'hola' }
 # RF-CA-10 solo el correo activo genera un correo Pendiente en la cola (el envío NO ocurre dentro de la operación)
 Sql "SELECT Destinatario, Estado FROM CorreosEnCola WHERE Asunto LIKE '%Recuperaci%'"
 
+# RF-CA-10 cada código guarda cuándo se emitió y cuándo vence (30 minutos después)
+Sql "SELECT FechaEmision, FechaVencimiento FROM TokensUnUso WHERE Tipo='RecuperacionPassword'"
+
 # RF-CA-10 un código nuevo invalida el anterior; inexistente, usado o vencido: 400 y la contraseña no cambia
 $c1 = CodigoRecuperacion 'ana@example.com'
 Llamar Post '/auth/recuperar' @{ correo = 'ana@example.com' } | Out-Null
@@ -1049,6 +1065,9 @@ Funcionalidades separables (RF-NEG-02), cada una con su método en `IRecetaServi
 | 7 | Consultar por estado | `GET /recetas/publicadas`, `/en-revision`, `/mias` | Estándar y Administrador / Administrador / Estándar |
 | 8 | Guardar y ver la despensa | `PUT /despensa/ingredientes/{id}`, `GET /despensa` | Estándar |
 | 9 | Recetas que se pueden preparar con la despensa | `GET /recetas/preparables` | Estándar con el permiso `recetas.consultar-preparables` |
+| 10 | Editar el contenido de un borrador propio | `PUT /recetas/{id}` | Estándar autor |
+| 11 | Borrar un borrador propio que nunca fue rechazado | `DELETE /recetas/{id}` | Estándar autor |
+| 12 | Quitar un ingrediente de la despensa | `DELETE /despensa/ingredientes/{id}` | Estándar |
 
 Para apoyar la creación, el Administrador da de alta categorías (`POST /categorias`) e ingredientes (`POST /ingredientes`); los lista cualquiera de los dos roles (sin sesión, 401).
 
@@ -1152,6 +1171,58 @@ Sql "SELECT Nombre, Estado, MotivoRechazo FROM Recetas WHERE Nombre LIKE 'Prueba
 
 Tras detener y volver a lanzar la API, `Llamar Get '/recetas/mias' $null $ta` (con un token nuevo) sigue mostrando las dos recetas y sus estados.
 
+#### Editar y borrar recetas, quitar de la despensa (funcionalidades 10 a 12)
+
+Reglas (viven en `Receta.PuedeEditar` y `Receta.PuedeBorrar`, no en los endpoints):
+
+| Operación | Quién | Cuándo | Si no se cumple |
+| :--- | :--- | :--- | :--- |
+| `PUT /recetas/{id}` (reemplaza nombre, descripción, instrucciones, categoría e ingredientes con las mismas validaciones que crear) | Solo el autor | Solo en `Borrador` (una rechazada se retoma primero) | 403 no es el autor · 404 no existe · 409 no está en `Borrador` · 400 datos inválidos |
+| `DELETE /recetas/{id}` (204 sin cuerpo) | Solo el autor | Solo en `Borrador` **que nunca fue rechazada** | 403 · 404 · 409 (otro estado, o ya tuvo un rechazo) |
+| `DELETE /despensa/ingredientes/{id}` (204 sin cuerpo) | Solo el dueño de esa despensa | Con cualquier cantidad, incluso agotado | 404 si ese ingrediente no está en **su** despensa (el id de otro usuario no encuentra nada) |
+
+Una receta con motivo de rechazo no se borra porque el reporte de aprobación cuenta ese rechazo (RF-REP-02): borrarla borraría la decisión. Las demás se corrigen editando el borrador o copiándolas como receta nueva. Si dos peticiones chocan (por ejemplo, editar o borrar a la vez que se envía a revisión), gana una y la otra recibe 409 o 404, sin errores 500 ni cambios a medias; `Recetas.MotivoRechazo` es un token de concurrencia además de `Estado` porque, tras enviar, rechazar y retomar, el estado vuelve a `Borrador` y solo el motivo delata el cambio.
+
+Para provocarlo, con Ana y Beto de las secciones anteriores y `$ta`, `$tb`, `$a`, `$cat`, `$harina` ya definidos (en la sección 7):
+
+```powershell
+$cuerpo = @{ nombre = 'Prueba Pan'; instrucciones = 'Hornear.'; categoriaId = $cat; ingredientes = @(@{ ingredienteId = $harina; cantidad = 100; unidad = 'g' }) }
+$idPan = ((Llamar Post '/recetas' $cuerpo $ta).Substring(4) | ConvertFrom-Json).id
+
+# Editar: 200 con el contenido nuevo. Beto (no es el autor): 403. El Administrador (rol): 403. Inexistente: 404
+$cuerpo.nombre = 'Prueba Pan integral'; $cuerpo.ingredientes[0].cantidad = 250
+Llamar Put "/recetas/$idPan" $cuerpo $ta
+Llamar Put "/recetas/$idPan" $cuerpo $tb
+Llamar Put "/recetas/$idPan" $cuerpo $a
+Llamar Put "/recetas/$([guid]::NewGuid())" $cuerpo $ta
+# Nombre de 201 caracteres: 400 (no 500)
+$largo = $cuerpo.Clone(); $largo.nombre = 'a' * 201
+Llamar Put "/recetas/$idPan" $largo $ta
+
+# Borrar: Beto 403; el autor 204; otra vez 404
+Llamar Delete "/recetas/$idPan" $null $tb
+Llamar Delete "/recetas/$idPan" $null $ta
+Llamar Delete "/recetas/$idPan" $null $ta
+
+# Fuera de Borrador no se edita ni se borra: 409. Rechazada y retomada se edita (200) pero no se borra (409)
+$idRev = ((Llamar Post '/recetas' $cuerpo $ta).Substring(4) | ConvertFrom-Json).id
+Llamar Post "/recetas/$idRev/enviar-a-revision" $null $ta | Out-Null
+Llamar Put "/recetas/$idRev" $cuerpo $ta
+Llamar Delete "/recetas/$idRev" $null $ta
+Llamar Post "/recetas/$idRev/rechazar" @{ motivo = 'falta sal' } $a | Out-Null
+Llamar Post "/recetas/$idRev/retomar" $null $ta | Out-Null
+Llamar Put "/recetas/$idRev" $cuerpo $ta
+Llamar Delete "/recetas/$idRev" $null $ta
+
+# Despensa: Beto la tiene (sección anterior). Ana no: 404. Beto quita su harina: 204; otra vez: 404
+Llamar Delete "/despensa/ingredientes/$harina" $null $ta
+Llamar Delete "/despensa/ingredientes/$harina" $null $tb
+Llamar Delete "/despensa/ingredientes/$harina" $null $tb
+Llamar Get '/despensa' $null $tb
+```
+
+En la web: «Mis recetas» muestra **Editar** y **Borrar** (con confirmación) en los borradores, y **Borrar** solo si nunca fueron rechazados; «Mi despensa» muestra **Quitar** en cada ingrediente. Pruebas: `dotnet test WhatAreWeEating.slnx --filter "FullyQualifiedName~RecetaEditarBorrar|FullyQualifiedName~DespensaQuitar"` y `npm test` en `web/`.
+
 ### 8. Gestión de permisos
 
 Un usuario solicita un permiso del catálogo (`src/WhatAreWeEating.Core/Permisos/CatalogoPermisos.cs`; hoy existen dos: `directorio.consultar`, que habilita `GET /directorio`, y `recetas.consultar-preparables`, que habilita `GET /recetas/preparables`). Un Administrador lo aprueba o lo rechaza. Estados en `src/WhatAreWeEating.Core/Enums/EstadoSolicitudPermiso.cs` y transiciones en `src/WhatAreWeEating.Core/Permisos/TransicionesSolicitudPermiso.cs` (único punto donde se declaran, RD-04):
@@ -1241,6 +1312,21 @@ Sql "DELETE FROM Sesiones WHERE UsuarioId IN $in; DELETE FROM TokensUnUso WHERE 
 ```
 
 Si tu base ya tiene usuarios reales con correos `@example.com`, no ejecutes esta limpieza tal cual.
+
+### Errores inesperados no se filtran (RD-08)
+
+`ErrorHandlingMiddleware` va primero en la tubería de la API. Un fallo que ninguna regla previó responde `500` con un mensaje genérico en JSON, sin textos de la excepción, trazas, SQL ni datos de conexión, también en `Development`; el detalle queda solo en el registro del servidor. Un cuerpo JSON roto o con tipos incorrectos responde `400`.
+
+Para provocarlo con la pila levantada, detén la base y llama a una ruta que la necesite:
+
+```powershell
+docker compose stop db
+curl.exe -i -X POST http://localhost:5228/auth/login -H "Content-Type: application/json" --data-raw '{\"correo\":\"a@example.com\",\"password\":\"x\"}'
+curl.exe -i -X POST http://localhost:5228/auth/login -H "Content-Type: application/json" --data-raw '{rota'
+docker compose start db
+```
+
+Se espera `500` con «Ha ocurrido un error inesperado…» y luego `400` con «La solicitud no es válida…». La prueba automática está en `ErrorHandlingMiddlewareTests`.
 
 ---
 

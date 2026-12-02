@@ -15,6 +15,7 @@ public class AuthService : IAuthService
     private readonly ITokenService _tokenService;
     private readonly ISesionService _sesionService;
     private readonly IAuditoriaService _auditoria;
+    private readonly TimeProvider _reloj;
     private const string MensajeCambioNoRealizado = "No fue posible cambiar la contraseña.";
 
     public AuthService(
@@ -24,8 +25,10 @@ public class AuthService : IAuthService
         IEmailValidator emailValidator,
         ITokenService tokenService,
         ISesionService sesionService,
-        IAuditoriaService auditoria)
+        IAuditoriaService auditoria,
+        TimeProvider reloj)
     {
+        _reloj = reloj;
         _auditoria = auditoria;
         _context = context;
         _passwordHasher = passwordHasher;
@@ -64,6 +67,7 @@ public class AuthService : IAuthService
                     "Recibimos una solicitud para recuperar tu contraseña en WhatAreWeEating.",
                     OrigenRestablecimiento.Propio,
                     administradorId: null,
+                    _reloj.GetUtcNow().UtcDateTime,
                     cancellationToken);
 
                 await _context.SaveChangesAsync(cancellationToken);
@@ -104,7 +108,7 @@ public class AuthService : IAuthService
         }
 
         var codigoHash = _tokenService.HashToken(codigo.Trim());
-        var ahora = DateTime.UtcNow;
+        var ahora = _reloj.GetUtcNow().UtcDateTime;
 
         var token = await _context.TokensUnUso
             .AsNoTracking()
@@ -258,6 +262,7 @@ public class AuthService : IAuthService
             return (false, MensajeCorreoDuplicado);
         }
 
+        var ahora = _reloj.GetUtcNow().UtcDateTime;
         var passwordHash = _passwordHasher.HashPassword(password);
 
         var usuario = new Usuario
@@ -268,7 +273,7 @@ public class AuthService : IAuthService
             PasswordHash = passwordHash,
             Activo = false,
             Rol = RolUsuario.Estandar,
-            FechaCreacion = DateTime.UtcNow
+            FechaCreacion = ahora
         };
 
         var (rawToken, tokenHash) = _tokenService.GenerateToken();
@@ -279,7 +284,8 @@ public class AuthService : IAuthService
             UsuarioId = usuario.Id,
             Tipo = TipoToken.Activacion,
             TokenHash = tokenHash,
-            FechaVencimiento = DateTime.UtcNow.AddHours(24),
+            FechaEmision = ahora,
+            FechaVencimiento = ahora.AddHours(24),
             Usado = false
         };
 
@@ -293,7 +299,7 @@ public class AuthService : IAuthService
             Asunto = "Activación de cuenta - WhatAreWeEating",
             Cuerpo = $"Hola,\n\nGracias por registrarte en WhatAreWeEating. Para activar tu cuenta, haz clic en el siguiente enlace:\n{activationUrl}\n\nEste enlace expirará en 24 horas.",
             Estado = EstadoCorreo.Pendiente,
-            FechaCreacion = DateTime.UtcNow,
+            FechaCreacion = ahora,
             FechaEnvio = null
         };
 
@@ -348,7 +354,7 @@ public class AuthService : IAuthService
             .AsNoTracking()
             .FirstOrDefaultAsync(t => t.TokenHash == tokenHash && t.Tipo == TipoToken.Activacion, cancellationToken);
 
-        var ahora = DateTime.UtcNow;
+        var ahora = _reloj.GetUtcNow().UtcDateTime;
 
         // RF-CA-16: Si es usado, vencido o inexistente, se rechaza y el estado no cambia
         if (tokenEntity == null || tokenEntity.Usado || tokenEntity.FechaVencimiento < ahora)
@@ -422,6 +428,7 @@ public class AuthService : IAuthService
                 t.Usado = true;
             }
 
+            var ahora = _reloj.GetUtcNow().UtcDateTime;
             var (rawToken, tokenHash) = _tokenService.GenerateToken();
 
             var nuevoToken = new TokenUnUso
@@ -430,7 +437,8 @@ public class AuthService : IAuthService
                 UsuarioId = usuario.Id,
                 Tipo = TipoToken.Activacion,
                 TokenHash = tokenHash,
-                FechaVencimiento = DateTime.UtcNow.AddHours(24),
+                FechaEmision = ahora,
+                FechaVencimiento = ahora.AddHours(24),
                 Usado = false
             };
 
@@ -443,7 +451,7 @@ public class AuthService : IAuthService
                 Asunto = "Nuevo enlace de activación - WhatAreWeEating",
                 Cuerpo = $"Hola,\n\nHas solicitado un nuevo enlace de activación para tu cuenta en WhatAreWeEating:\n{activationUrl}\n\nEste enlace expirará en 24 horas.",
                 Estado = EstadoCorreo.Pendiente,
-                FechaCreacion = DateTime.UtcNow,
+                FechaCreacion = ahora,
                 FechaEnvio = null
             };
 

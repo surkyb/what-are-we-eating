@@ -24,7 +24,10 @@ public class RecetaConfiguration : IEntityTypeConfiguration<Receta>
             .HasMaxLength(500);
 
         builder.Property(r => r.MotivoRechazo)
-            .HasMaxLength(Receta.LongitudMaximaMotivo);
+            .HasMaxLength(Receta.LongitudMaximaMotivo)
+            // Borrar un Borrador exige que nunca haya sido rechazado. Si otra ejecución lo envía, lo rechaza y lo
+            // retoma entre la lectura y el guardado, Estado vuelve a Borrador y no detecta nada: el motivo sí cambia
+            .IsConcurrencyToken();
 
         builder.Property(r => r.Estado)
             .HasConversion<string>()

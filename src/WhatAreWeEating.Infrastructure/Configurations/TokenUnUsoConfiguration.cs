@@ -26,6 +26,9 @@ public class TokenUnUsoConfiguration : IEntityTypeConfiguration<TokenUnUso>
 
         builder.HasIndex(t => t.TokenHash);
 
+        builder.Property(t => t.FechaEmision)
+            .IsRequired();
+
         builder.Property(t => t.FechaVencimiento)
             .IsRequired();
 

@@ -18,7 +18,7 @@ public class Receta
     public EstadoReceta Estado { get; set; } = EstadoReceta.Borrador;
 
     /// <summary>Fecha de creación; el reporte del negocio filtra por rango sobre ella (RF-REP-05).</summary>
-    public DateTime FechaCreacion { get; set; } = DateTime.UtcNow;
+    public DateTime FechaCreacion { get; set; }
 
     /// <summary>Motivo escrito por el Administrador al pasar a Rechazada.</summary>
     public string? MotivoRechazo { get; set; }
@@ -67,6 +67,28 @@ public class Receta
 
         Estado = destino;
         return ResultadoReceta.Ok;
+    }
+
+    /// <summary>
+    /// Editar el contenido solo lo hace el autor y solo mientras la receta es un Borrador: en revisión el
+    /// Administrador la está leyendo y publicada ya la ven los demás (para corregir una rechazada se retoma).
+    /// </summary>
+    public ResultadoReceta PuedeEditar(Guid actorId)
+    {
+        if (actorId != AutorId) return ResultadoReceta.NoEsAutor;
+        return Estado == EstadoReceta.Borrador ? ResultadoReceta.Ok : ResultadoReceta.TransicionNoPermitida;
+    }
+
+    /// <summary>
+    /// Borrar solo lo hace el autor, solo en Borrador y solo si nunca fue rechazada: el reporte de aprobación
+    /// cuenta como rechazo toda receta con motivo de rechazo, aunque haya vuelto a Borrador, y borrarla borraría
+    /// esa decisión. Las demás se archivan.
+    /// </summary>
+    public ResultadoReceta PuedeBorrar(Guid actorId)
+    {
+        if (actorId != AutorId) return ResultadoReceta.NoEsAutor;
+        if (Estado != EstadoReceta.Borrador) return ResultadoReceta.TransicionNoPermitida;
+        return MotivoRechazo is null ? ResultadoReceta.Ok : ResultadoReceta.ConDecisionRegistrada;
     }
 
     private ResultadoReceta ValidarEnvioARevision(Guid actorId)

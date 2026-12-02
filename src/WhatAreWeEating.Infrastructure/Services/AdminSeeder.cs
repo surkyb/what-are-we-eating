@@ -24,13 +24,16 @@ public class AdminSeeder
     private readonly IPasswordHasher _passwordHasher;
     private readonly IPasswordValidator _passwordValidator;
     private readonly IEmailValidator _emailValidator;
+    private readonly TimeProvider _reloj;
 
     public AdminSeeder(
         AppDbContext context,
         IPasswordHasher passwordHasher,
         IPasswordValidator passwordValidator,
-        IEmailValidator emailValidator)
+        IEmailValidator emailValidator,
+        TimeProvider reloj)
     {
+        _reloj = reloj;
         _context = context;
         _passwordHasher = passwordHasher;
         _passwordValidator = passwordValidator;
@@ -72,6 +75,7 @@ public class AdminSeeder
             return "Siembra: ya existe un usuario con el correo de Seed__AdminEmail; no se modificó.";
         }
 
+        var ahora = _reloj.GetUtcNow().UtcDateTime;
         _context.Usuarios.Add(new Usuario
         {
             Id = Guid.NewGuid(),
@@ -80,8 +84,8 @@ public class AdminSeeder
             PasswordHash = _passwordHasher.HashPassword(options.Password!),
             Activo = true,
             Rol = RolUsuario.Administrador,
-            FechaCreacion = DateTime.UtcNow,
-            FechaActivacion = DateTime.UtcNow
+            FechaCreacion = ahora,
+            FechaActivacion = ahora
         });
 
         await _context.SaveChangesAsync(cancellationToken);

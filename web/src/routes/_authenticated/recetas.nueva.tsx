@@ -5,6 +5,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { catalogosQuery, misRecetasQuery, profileQuery } from "@/lib/queries";
 import {
   createReceta,
+  updateReceta,
   type CategoriaDto,
   type IngredienteDto,
   type RecetaDto,
@@ -18,9 +19,12 @@ import { leerError } from "@/lib/error-message";
 import { anunciarExito } from "@/lib/navegacion";
 
 export const Route = createFileRoute("/_authenticated/recetas/nueva")({
-  validateSearch: (search: Record<string, unknown>): { copiar?: string | undefined } => {
-    const out: { copiar?: string | undefined } = {};
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { copiar?: string | undefined; editar?: string | undefined } => {
+    const out: { copiar?: string | undefined; editar?: string | undefined } = {};
     if (typeof search["copiar"] === "string") out.copiar = search["copiar"];
+    if (typeof search["editar"] === "string") out.editar = search["editar"];
     return out;
   },
   head: () => ({
@@ -40,12 +44,12 @@ export const Route = createFileRoute("/_authenticated/recetas/nueva")({
 });
 
 function NuevaRecetaPage() {
-  const { copiar } = Route.useSearch();
+  const { copiar, editar } = Route.useSearch();
   const { data: perfil } = useQuery(profileQuery());
   const { data: catalogos, isLoading, error, refetch } = useQuery(catalogosQuery());
-  const { data: mias } = useQuery({
+  const { data: mias, isLoading: cargandoMias } = useQuery({
     ...misRecetasQuery(),
-    enabled: Boolean(copiar) && perfil?.rol === "Estandar",
+    enabled: Boolean(copiar ?? editar) && perfil?.rol === "Estandar",
   });
 
   if (perfil && perfil.rol !== "Estandar") {
@@ -78,13 +82,28 @@ function NuevaRecetaPage() {
     );
   }
 
-  const base = copiar ? mias?.recetas.find((r) => r.id === copiar) : undefined;
+  if (editar && cargandoMias) return <LoadingList rows={5} />;
+  const base = mias?.recetas.find((r) => r.id === (editar ?? copiar));
+  if (editar && (!base || base.estado !== "Borrador")) {
+    return (
+      <EmptyPanel
+        title="Esta receta no se puede editar"
+        description="Solo puedes editar tus recetas que están en Borrador. Si fue rechazada, primero vuelve a borrador; si está en revisión o publicada, cópiala como receta nueva."
+        action={
+          <Button asChild variant="glass">
+            <Link to="/mis-recetas">Volver a mis recetas</Link>
+          </Button>
+        }
+      />
+    );
+  }
   return (
     <FormularioReceta
-      key={base?.id ?? "nueva"}
+      key={`${editar ? "editar" : "nueva"}-${base?.id ?? ""}`}
       categorias={catalogos.categorias}
       ingredientes={catalogos.ingredientes}
       base={base}
+      editando={Boolean(editar)}
     />
   );
 }
@@ -100,10 +119,12 @@ function FormularioReceta({
   categorias,
   ingredientes,
   base,
+  editando,
 }: {
   categorias: CategoriaDto[];
   ingredientes: IngredienteDto[];
   base: RecetaDto | undefined;
+  editando: boolean;
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -133,21 +154,27 @@ function FormularioReceta({
     setError("");
     setEnviando(true);
     try {
-      const creada = await createReceta({
-        data: {
-          nombre,
-          descripcion,
-          instrucciones,
-          categoriaId,
-          ingredientes: lineas.map((l) => ({
-            ingredienteId: l.ingredienteId,
-            cantidad: Number(l.cantidad),
-            unidad: l.unidad,
-          })),
-        },
-      });
+      const contenido = {
+        nombre,
+        descripcion,
+        instrucciones,
+        categoriaId,
+        ingredientes: lineas.map((l) => ({
+          ingredienteId: l.ingredienteId,
+          cantidad: Number(l.cantidad),
+          unidad: l.unidad,
+        })),
+      };
+      const guardada =
+        editando && base
+          ? await updateReceta({ data: { recetaId: base.id, ...contenido } })
+          : await createReceta({ data: contenido });
       await queryClient.invalidateQueries({ queryKey: ["recetas"] });
-      anunciarExito(`«${creada.nombre}» se guardó como borrador.`);
+      anunciarExito(
+        editando
+          ? `«${guardada.nombre}» se actualizó.`
+          : `«${guardada.nombre}» se guardó como borrador.`,
+      );
       await navigate({ to: "/mis-recetas" });
     } catch (err) {
       setError(leerError(err));
@@ -160,8 +187,12 @@ function FormularioReceta({
     <div className="mx-auto max-w-3xl">
       <PageHeader
         eyebrow="Autoría"
-        title={base ? "Copiar como receta nueva" : "Nueva receta"}
-        description="Las recetas nuevas nacen en estado Borrador. Revisa todos los campos antes de guardar: una receta guardada no se puede editar ni eliminar."
+        title={editando ? "Editar receta" : base ? "Copiar como receta nueva" : "Nueva receta"}
+        description={
+          editando
+            ? "Puedes cambiar tu borrador hasta que lo envíes a revisión. Al guardar, se reemplazan todos sus campos."
+            : "Las recetas nuevas nacen en estado Borrador. Puedes editarlas o borrarlas mientras sigan en Borrador."
+        }
       />
 
       <form onSubmit={handleSubmit} className="glass-surface space-y-6 rounded-3xl p-6 sm:p-8">
@@ -320,7 +351,7 @@ function FormularioReceta({
 
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" size="lg" disabled={enviando}>
-            {enviando ? "Guardando…" : "Guardar borrador"}
+            {enviando ? "Guardando…" : editando ? "Guardar cambios" : "Guardar borrador"}
           </Button>
           <Button asChild variant="glass" size="lg">
             <Link to="/mis-recetas">Cancelar</Link>

@@ -321,6 +321,9 @@ namespace WhatAreWeEating.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime>("FechaEmision")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("FechaVencimiento")
                         .HasColumnType("datetime2");
 
@@ -527,6 +530,7 @@ namespace WhatAreWeEating.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("MotivoRechazo")
+                        .IsConcurrencyToken()
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 

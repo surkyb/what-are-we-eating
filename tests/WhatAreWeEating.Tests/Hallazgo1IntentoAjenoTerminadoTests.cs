@@ -75,9 +75,9 @@ public class Hallazgo1IntentoAjenoTerminadoTests
             contexto.SaveChanges();
         }
 
-        var segundo = new CorreoProcessor(fabricaDelSegundo, servidor, string.Empty);
+        var segundo = new CorreoProcessor(fabricaDelSegundo, servidor, string.Empty, TimeProvider.System);
         var interceptor = new AntesDeGuardarLaReserva(() => segundo.ProcesarAsync());
-        return new CorreoProcessor(Fabrica(nombreBase, raiz, interceptor), servidor, string.Empty);
+        return new CorreoProcessor(Fabrica(nombreBase, raiz, interceptor), servidor, string.Empty, TimeProvider.System);
     }
 
     // H1

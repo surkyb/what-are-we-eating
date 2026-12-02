@@ -1,6 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import ViktorAssistant, { type ViktorAction } from "@/components/viktor/ViktorAssistant";
+import ViktorAssistant, {
+  LONGITUD_MAXIMA_MENSAJE,
+  type ViktorAction,
+} from "@/components/viktor/ViktorAssistant";
 import { guardarToken } from "@/lib/api/client";
 import {
   aplicarAccionAsistente,
@@ -284,6 +287,17 @@ describe("Interfaz de Viktor", () => {
 
     // Verificar
     expect(screen.queryByRole("button", { name: "Aplicar" })).not.toBeInTheDocument();
+  });
+
+  it("el campo de mensaje admite lo mismo que la API (500 caracteres)", () => {
+    // Preparar
+    render(<ViktorAssistant initiallyOpen />);
+
+    // Actuar
+    const campo = screen.getByLabelText("Mensaje para Viktor");
+
+    // Verificar
+    expect(campo).toHaveAttribute("maxlength", String(LONGITUD_MAXIMA_MENSAJE));
   });
 
   it("Escape cierra el panel", () => {

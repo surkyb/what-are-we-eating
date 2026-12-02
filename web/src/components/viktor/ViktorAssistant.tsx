@@ -33,6 +33,8 @@ export type ViktorAssistantProps = {
 
 type EstadoAccion = { estado: "aplicando" | "hecha" | "error"; mensaje?: string };
 
+/** Igual que `LimitesAsistente.LongitudMaximaMensaje` de la API: más de eso responde 400. */
+export const LONGITUD_MAXIMA_MENSAJE = 500;
 const MENSAJE_GENERICO = "No se pudo enviar el mensaje. Inténtalo de nuevo.";
 class RespuestaVacia extends Error {}
 
@@ -342,7 +344,7 @@ export default function ViktorAssistant({
               ref={inputRef}
               id={`${panelId}-input`}
               rows={1}
-              maxLength={2000}
+              maxLength={LONGITUD_MAXIMA_MENSAJE}
               value={input}
               disabled={busy}
               placeholder="Pregúntale a Viktor…"

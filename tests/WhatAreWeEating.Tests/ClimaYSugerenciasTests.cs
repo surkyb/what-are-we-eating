@@ -51,7 +51,8 @@ public class ClimaYSugerenciasTests
         var r = await cliente.ObtenerAsync("Santo Domingo");
 
         Assert.Equal(ResultadoClima.ClaveNoConfigurada, r.Resultado);
-        Assert.Contains("OpenWeather__ApiKey", r.Mensaje);
+        Assert.DoesNotContain("OpenWeather__ApiKey", r.Mensaje);
+        Assert.DoesNotContain("clave", r.Mensaje, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(0, manejador.Llamadas);
     }
 
@@ -98,6 +99,8 @@ public class ClimaYSugerenciasTests
 
         Assert.Equal(ResultadoClima.ApiNoDisponible, r.Resultado);
         Assert.DoesNotContain("clave-secreta-123", r.Mensaje);
+        Assert.DoesNotContain("OpenWeather__ApiKey", r.Mensaje);
+        Assert.DoesNotContain("clave", r.Mensaje, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

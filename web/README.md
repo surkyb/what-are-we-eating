@@ -83,3 +83,12 @@ npm run build:node
 | La sesión ya no sirve | Desactivar la cuenta desde otra sesión y navegar | Vuelve a `/ingresar` con el aviso, y al entrar regresa a la pantalla pedida |
 | Cantidad que no cabe | En una receta o en la despensa, escribir `1000000000000` o `0.001` | La API la rechaza con 400 y se muestra el motivo |
 | Rechazar sin querer | En `/revision` o `/permisos`, escribir el motivo y pulsar «Rechazar» | Pide confirmar antes de enviar; Escape cancela |
+
+## Viktor, el asistente de cocina
+
+La persona con rol Estándar ve el botón **Viktor** abajo a la derecha en todas las pantallas; el Administrador no (la API le responde 403). La interfaz está en `src/components/viktor/` y la conexión con la API en `src/functions/asistente.functions.ts`.
+
+- Cada mensaje llama a `POST /asistente/consultar`; la API no guarda historial, así que cada consulta es independiente.
+- Si la API propone un cambio, aparece con un botón **Aplicar**. Hasta pulsarlo no se guarda nada. Solo se aplican dos formas exactas: guardar una cantidad en la despensa (`PUT /despensa/ingredientes/{id}`) y enviar una receta a revisión (`POST /recetas/{id}/enviar-a-revision`); cualquier otra propuesta se rechaza en el front.
+- Los errores de la API se muestran tal cual: límite de consultas (429) o servicio no disponible por falta de clave (503).
+- Para provocarlo sin una clave de Gemini, las pruebas (`src/test/viktor.test.tsx`) simulan las respuestas. Con la API del asistente levantada y una clave real, entra con una cuenta Estándar, abre Viktor y pide «déjame 200 g de arroz en la despensa».
